@@ -1,6 +1,5 @@
 use bevy::log::trace;
 use bytes::Bytes;
-use quinn::VarInt;
 use tokio::sync::mpsc;
 
 use crate::shared::{
@@ -10,7 +9,7 @@ use crate::shared::{
             send::{ordered_reliable_channel_task, unordered_reliable_channel_task},
         },
         unreliable::{recv::unreliable_channel_receiver_task, send::unreliable_channel_task},
-        ChannelConfig, ChannelId, ChannelSyncMessage, CloseRecv,
+        ChannelConfig, ChannelId, ChannelSyncMessage, CloseRecv, CLOSE_CODE_NORMAL,
     },
     peer_connection::{ChannelAsyncMsgSend, ChannelSyncMsgRecv, PayloadSend},
 };
@@ -100,7 +99,7 @@ pub(crate) async fn send_channels_tasks_spawner(
     drop(channel_tasks_keepalive);
     let _ = channel_tasks_waiter.recv().await;
 
-    connection.close(VarInt::from_u32(0), "closed".as_bytes());
+    connection.close(CLOSE_CODE_NORMAL, "closed".as_bytes());
 }
 
 pub(crate) fn spawn_recv_channels_tasks(

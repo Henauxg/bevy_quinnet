@@ -1,4 +1,5 @@
 use bytes::Bytes;
+use quinn::VarInt;
 use std::fmt::Debug;
 use tokio::sync::{
     broadcast,
@@ -22,6 +23,10 @@ pub(crate) const CHANNEL_ID_LEN: usize = size_of::<ChannelId>();
 pub(crate) const PROTOCOL_HEADER_LEN: usize = CHANNEL_ID_LEN;
 pub(crate) type CloseSend = broadcast::Sender<CloseReason>;
 pub(crate) type CloseRecv = broadcast::Receiver<CloseReason>;
+
+// Codes sent to the peer when closing a connection
+pub(crate) const CLOSE_CODE_NORMAL: VarInt = VarInt::from_u32(0);
+pub(crate) const CLOSE_CODE_INVALID_FRAME: VarInt = VarInt::from_u32(1);
 
 #[derive(PartialEq, Clone, Copy)]
 pub(crate) enum CloseReason {

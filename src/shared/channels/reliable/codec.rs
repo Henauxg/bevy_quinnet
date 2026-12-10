@@ -13,13 +13,15 @@ enum DecodeState {
     Data(usize),
 }
 
-/// An error when a frame has an invalid length.
+/// An error while encoding or decoding a frame.
 #[derive(thiserror::Error, Debug)]
 pub enum QuinnetProtocolCodecError {
     #[error("empty frame")]
     EmptyFrame,
     #[error("frame of {len} bytes is over the limit of {max} bytes")]
     FrameTooBig { len: u64, max: usize },
+    #[error(transparent)]
+    Io(#[from] io::Error),
 }
 
 #[derive(Debug)]
@@ -38,17 +40,14 @@ impl QuinnetProtocolCodecEncoder {
 }
 
 impl Encoder<Bytes> for QuinnetProtocolCodecEncoder {
-    type Error = io::Error;
+    type Error = QuinnetProtocolCodecError;
 
-    fn encode(&mut self, frame: Bytes, dst: &mut BytesMut) -> Result<(), io::Error> {
+    fn encode(&mut self, frame: Bytes, dst: &mut BytesMut) -> Result<(), Self::Error> {
         if frame.len() > self.max_frame_len {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                QuinnetProtocolCodecError::FrameTooBig {
-                    len: frame.len() as u64,
-                    max: self.max_frame_len,
-                },
-            ));
+            return Err(QuinnetProtocolCodecError::FrameTooBig {
+                len: frame.len() as u64,
+                max: self.max_frame_len,
+            });
         }
 
         // Reserve capacity in the destination buffer to fit the frame and header fields.
@@ -83,7 +82,10 @@ impl QuinnetProtocolCodecDecoder {
         }
     }
 
-    fn decode_head(&mut self, src: &mut BytesMut) -> io::Result<Option<usize>> {
+    fn decode_head(
+        &mut self,
+        src: &mut BytesMut,
+    ) -> Result<Option<usize>, QuinnetProtocolCodecError> {
         if src.len() < RELIABLE_FRAME_TOTAL_HEADER_LEN {
             // Not enough data
             return Ok(None);
@@ -96,19 +98,13 @@ impl QuinnetProtocolCodecDecoder {
 
             // This length includes the channel id, `max_frame_len` does not.
             if payload_length < PROTOCOL_HEADER_LEN as u64 {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    QuinnetProtocolCodecError::EmptyFrame,
-                ));
+                return Err(QuinnetProtocolCodecError::EmptyFrame);
             }
             if payload_length > (PROTOCOL_HEADER_LEN + self.max_frame_len) as u64 {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    QuinnetProtocolCodecError::FrameTooBig {
-                        len: payload_length - PROTOCOL_HEADER_LEN as u64,
-                        max: self.max_frame_len,
-                    },
-                ));
+                return Err(QuinnetProtocolCodecError::FrameTooBig {
+                    len: payload_length - PROTOCOL_HEADER_LEN as u64,
+                    max: self.max_frame_len,
+                });
             }
 
             // The check above ensures there is no overflow
@@ -138,9 +134,9 @@ impl QuinnetProtocolCodecDecoder {
 
 impl Decoder for QuinnetProtocolCodecDecoder {
     type Item = BytesMut;
-    type Error = io::Error;
+    type Error = QuinnetProtocolCodecError;
 
-    fn decode(&mut self, src: &mut BytesMut) -> io::Result<Option<BytesMut>> {
+    fn decode(&mut self, src: &mut BytesMut) -> Result<Option<BytesMut>, Self::Error> {
         let payload_length = match self.state {
             DecodeState::Head => match self.decode_head(src)? {
                 Some(payload_length) => {

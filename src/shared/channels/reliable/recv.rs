@@ -1,17 +1,17 @@
 use bevy::log::{error, trace};
 use bytes::{Buf, Bytes, BytesMut};
 use futures::StreamExt;
-use quinn::{RecvStream, VarInt};
-use std::{
-    fmt::Display,
-    io::{self, Cursor},
-};
+use quinn::RecvStream;
+use std::{fmt::Display, io::Cursor};
 use tokio::sync::mpsc::{self};
 use tokio_util::codec::FramedRead;
 
 use crate::shared::channels::{
-    reliable::{codec::QuinnetProtocolCodecDecoder, DEFAULT_MAX_RELIABLE_FRAME_LEN},
-    ChannelId, CloseRecv, CHANNEL_ID_LEN,
+    reliable::{
+        codec::{QuinnetProtocolCodecDecoder, QuinnetProtocolCodecError},
+        DEFAULT_MAX_RELIABLE_FRAME_LEN,
+    },
+    ChannelId, CloseRecv, CHANNEL_ID_LEN, CLOSE_CODE_INVALID_FRAME,
 };
 
 pub(crate) async fn reliable_channels_receiver_task<T: Display>(
@@ -65,10 +65,14 @@ async fn reliable_stream_receiver_task(
                         }
                     }
                     Err(err) => {
-                        // The other errors come from a closed stream or connection
-                        if err.kind() == io::ErrorKind::InvalidData {
-                            error!("Received an invalid frame from {}: {}", connection.remote_address(), err);
-                            connection.close(VarInt::from_u32(1), err.to_string().as_bytes());
+                        match err {
+                            QuinnetProtocolCodecError::EmptyFrame
+                            | QuinnetProtocolCodecError::FrameTooBig { .. } => {
+                                error!("Received an invalid frame from {}: {}", connection.remote_address(), err);
+                                connection.close(CLOSE_CODE_INVALID_FRAME, err.to_string().as_bytes());
+                            }
+                            // The stream or the connection was closed
+                            QuinnetProtocolCodecError::Io(_) => (),
                         }
                         break;
                     }
