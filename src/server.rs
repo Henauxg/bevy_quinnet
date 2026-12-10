@@ -13,6 +13,7 @@ use tokio::{
         broadcast::{self},
         mpsc::{self},
     },
+    task::JoinSet,
 };
 
 use crate::{
@@ -328,30 +329,39 @@ async fn endpoint_task(
     )
     .expect("should create quinn endpoint");
 
+    // Dropped when this task ends, which aborts the pending handshakes.
+    let mut connection_tasks = JoinSet::new();
+
     // Handle incoming connections/clients.
-    tokio::select! {
-        _ = endpoint_close_recv.recv() => {
-            trace!("Endpoint incoming connection handler received a request to close")
-        }
-        _ = async {
-            while let Some(connecting) = endpoint.accept().await {
-                match connecting.await {
-                    Err(err) => error!("An incoming connection failed: {}", err),
-                    Ok(connection) => {
-                        let to_sync_endpoint_send = to_sync_endpoint_send.clone();
-                        let recv_channels_cfg = recv_channels_cfg.clone();
-                        tokio::spawn(async move {
+    loop {
+        tokio::select! {
+            _ = endpoint_close_recv.recv() => {
+                trace!("Endpoint incoming connection handler received a request to close");
+                break;
+            }
+            incoming = endpoint.accept() => {
+                let Some(incoming) = incoming else {
+                    break;
+                };
+                let to_sync_endpoint_send = to_sync_endpoint_send.clone();
+                let recv_channels_cfg = recv_channels_cfg.clone();
+                connection_tasks.spawn(async move {
+                    match incoming.await {
+                        Err(err) => error!("An incoming connection failed: {}", err),
+                        Ok(connection) => {
                             client_connection_task(
                                 connection,
                                 to_sync_endpoint_send,
-                                recv_channels_cfg
+                                recv_channels_cfg,
                             )
                             .await
-                        });
-                    },
-                }
+                        }
+                    }
+                });
             }
-        } => {}
+            // Removes the finished tasks from the set.
+            Some(_) = connection_tasks.join_next() => {}
+        }
     }
 }
 
