@@ -1,4 +1,5 @@
 use bytes::Bytes;
+use quinn::VarInt;
 use std::fmt::Debug;
 use tokio::sync::{
     broadcast,
@@ -23,6 +24,10 @@ pub(crate) const PROTOCOL_HEADER_LEN: usize = CHANNEL_ID_LEN;
 pub(crate) type CloseSend = broadcast::Sender<CloseReason>;
 pub(crate) type CloseRecv = broadcast::Receiver<CloseReason>;
 
+// Codes sent to the peer when closing a connection
+pub(crate) const CLOSE_CODE_NORMAL: VarInt = VarInt::from_u32(0);
+pub(crate) const CLOSE_CODE_INVALID_FRAME: VarInt = VarInt::from_u32(1);
+
 #[derive(PartialEq, Clone, Copy)]
 pub(crate) enum CloseReason {
     LocalOrder,
@@ -35,11 +40,15 @@ pub enum ChannelConfig {
     /// An OrderedReliable channel ensures that messages sent are delivered, and are processed by the receiving end in the same order as they were sent.
     OrderedReliable {
         /// Maximum size of payloads sent on this channel, in bytes
+        ///
+        /// The receiver always closes the connection when a payload is larger than [DEFAULT_MAX_RELIABLE_FRAME_LEN].
         max_frame_size: usize,
     },
     /// An UnorderedReliable channel ensures that messages sent are delivered, but they may be delivered out of order.
     UnorderedReliable {
         /// Maximum size of payloads sent on this channel, in bytes
+        ///
+        /// The receiver always closes the connection when a payload is larger than [DEFAULT_MAX_RELIABLE_FRAME_LEN].
         max_frame_size: usize,
     },
     /// Channel which transmits messages as unreliable and unordered datagrams (may be lost or delivered out of order).

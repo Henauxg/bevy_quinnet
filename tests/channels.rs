@@ -3,7 +3,7 @@ use bevy::prelude::App;
 use bevy_quinnet::{
     client::{ClientPayloadSendError, QuinnetClient, QuinnetClientPlugin},
     server::{QuinnetServer, QuinnetServerPlugin, ServerGroupPayloadSendError},
-    shared::channels::ChannelConfig,
+    shared::channels::{ChannelConfig, DEFAULT_MAX_RELIABLE_FRAME_LEN},
 };
 
 // https://github.com/rust-lang/rust/issues/46379
@@ -227,4 +227,27 @@ fn disable_recv_channels() {
         },
     );
     assert_eq!(payload, TEST_MESSAGE_PAYLOAD);
+}
+
+///////////////////////////////////////////////////////////
+///                                                     ///
+///                        Test                         ///
+///                                                     ///
+///////////////////////////////////////////////////////////
+
+#[test]
+fn max_size_payload() {
+    let (mut client_app, mut server_app, _) = start_test_pair();
+    let client_id = wait_for_client_connected(&mut client_app, &mut server_app);
+    let channel_id = get_default_client_channel(&client_app);
+
+    client_app
+        .world_mut()
+        .resource_mut::<QuinnetClient>()
+        .connection_mut()
+        .send_payload_on(channel_id, vec![0; DEFAULT_MAX_RELIABLE_FRAME_LEN])
+        .unwrap();
+
+    let payload = wait_for_client_message(client_id, channel_id, &mut server_app);
+    assert_eq!(payload.len(), DEFAULT_MAX_RELIABLE_FRAME_LEN);
 }
