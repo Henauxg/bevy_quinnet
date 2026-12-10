@@ -3,6 +3,9 @@
 ## Unreleased
 
 - Fixed: a client with a pending handshake no longer blocks other clients from connecting ([#54](https://github.com/Henauxg/bevy_quinnet/issues/54))
+- Fixed: an empty frame received on a reliable stream caused a panic, and an oversized one was ignored silently. Both now log an error and close the connection ([#56](https://github.com/Henauxg/bevy_quinnet/issues/56))
+- Fixed: sending a payload of exactly `DEFAULT_MAX_RELIABLE_FRAME_LEN` bytes closed the connection
+- Fixed: a possible panic when closing a connection that is receiving payloads
 
 ## Version 0.23.0 (2026-11-16)
 

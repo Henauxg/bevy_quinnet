@@ -1,7 +1,4 @@
-use std::{
-    fmt,
-    io::{self, Cursor},
-};
+use std::io::{self, Cursor};
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 use tokio_util::codec::{Decoder, Encoder};
@@ -16,24 +13,14 @@ enum DecodeState {
     Data(usize),
 }
 
-/// An error when the number of bytes read is more than max frame length.
-pub struct QuinnetProtocolCodecError {
-    _priv: (),
+/// An error when a frame has an invalid length.
+#[derive(thiserror::Error, Debug)]
+pub enum QuinnetProtocolCodecError {
+    #[error("empty frame")]
+    EmptyFrame,
+    #[error("frame of {len} bytes is over the limit of {max} bytes")]
+    FrameTooBig { len: u64, max: usize },
 }
-
-impl fmt::Debug for QuinnetProtocolCodecError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("QuinnetProtocolCodecError").finish()
-    }
-}
-
-impl fmt::Display for QuinnetProtocolCodecError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("frame size too big")
-    }
-}
-
-impl std::error::Error for QuinnetProtocolCodecError {}
 
 #[derive(Debug)]
 pub struct QuinnetProtocolCodecEncoder {
@@ -57,7 +44,10 @@ impl Encoder<Bytes> for QuinnetProtocolCodecEncoder {
         if frame.len() > self.max_frame_len {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                QuinnetProtocolCodecError { _priv: () },
+                QuinnetProtocolCodecError::FrameTooBig {
+                    len: frame.len() as u64,
+                    max: self.max_frame_len,
+                },
             ));
         }
 
@@ -104,10 +94,20 @@ impl QuinnetProtocolCodecDecoder {
 
             let payload_length = src.get_uint(RELIABLE_FRAME_LENGTH_FIELD_LEN);
 
-            if payload_length > self.max_frame_len as u64 {
+            // This length includes the channel id, `max_frame_len` does not.
+            if payload_length < PROTOCOL_HEADER_LEN as u64 {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
-                    QuinnetProtocolCodecError { _priv: () },
+                    QuinnetProtocolCodecError::EmptyFrame,
+                ));
+            }
+            if payload_length > (PROTOCOL_HEADER_LEN + self.max_frame_len) as u64 {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    QuinnetProtocolCodecError::FrameTooBig {
+                        len: payload_length - PROTOCOL_HEADER_LEN as u64,
+                        max: self.max_frame_len,
+                    },
                 ));
             }
 

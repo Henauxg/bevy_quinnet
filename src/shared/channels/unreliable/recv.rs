@@ -22,8 +22,10 @@ pub(crate) async fn unreliable_channel_receiver_task<T: Display>(
                 }
                 let payload = msg_bytes.split_off(1);
                 let channel_id = msg_bytes[0];
-                // TODO Clean: error handling
-                bytes_incoming_send.send((channel_id, payload)).await.unwrap();
+                // Sending fails once the connection is dropped
+                if bytes_incoming_send.send((channel_id, payload)).await.is_err() {
+                    break;
+                }
             }
         } => {
             trace!("Listener for unreliable datagrams with id {} ended", task_id)
