@@ -661,13 +661,12 @@ pub(crate) async fn async_connection_task(
     match connection {
         Err(e) => {
             error!("Connection {}, error while connecting: {}", local_id, e);
-            // Signal connection failure
-            to_sync_client_send
+            // Signal connection failure. Fails if the connection was closed by the app meanwhile.
+            let _ = to_sync_client_send
                 .send(ClientAsyncMessage::ConnectionFailed(
                     QuinnetConnectionError::from(e),
                 ))
-                .await
-                .expect("Failed to signal connection failure to sync client");
+                .await;
         }
         Ok(connection_handle) => {
             // Spawn a task to listen for the underlying connection being closed
@@ -677,13 +676,10 @@ pub(crate) async fn async_connection_task(
                 tokio::spawn(async move {
                     let _conn_err = conn.closed().await;
                     info!("Connection {} closed: {}", local_id, _conn_err);
-                    // If we requested the connection to close, channel may have been closed already.
-                    if !to_sync_client.is_closed() {
-                        to_sync_client
-                            .send(ClientAsyncMessage::ConnectionClosed)
-                            .await
-                            .expect("Failed to signal connection closed in async connection");
-                    }
+                    // Fails if the connection was closed by the app meanwhile
+                    let _ = to_sync_client
+                        .send(ClientAsyncMessage::ConnectionClosed)
+                        .await;
                 })
             };
 
@@ -726,11 +722,10 @@ pub(crate) async fn async_connection_task(
                         "Connection {}, error while retrieving client_id: {}",
                         local_id, e
                     );
-                    // Signal connection failure
-                    to_sync_client_send
+                    // Signal connection failure. Fails if the connection was closed by the app meanwhile.
+                    let _ = to_sync_client_send
                         .send(ClientAsyncMessage::ConnectionFailed(e))
-                        .await
-                        .expect("Failed to signal connection failure to sync client");
+                        .await;
                 }
                 client_id::ClientIdReception::Interrupted => bevy::log::trace!(
                     "Connection {}, reception of client_id was interrupted",
@@ -747,14 +742,17 @@ async fn signal_connected(
     client_id: Option<ClientId>,
     to_sync_client_send: mpsc::Sender<ClientAsyncMessage>,
 ) {
-    // Signal connection
-    to_sync_client_send
+    // Signal connection. Fails if the connection was closed by the app meanwhile.
+    if to_sync_client_send
         .send(ClientAsyncMessage::Connected(
             connection_handle.clone(),
             client_id,
         ))
         .await
-        .expect("Failed to signal connection to sync client");
+        .is_err()
+    {
+        return;
+    }
 
     info!(
         "Connection {} connected to {} with client_id {:?}",

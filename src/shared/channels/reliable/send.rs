@@ -13,23 +13,34 @@ async fn new_uni_frame_sender(
     connection: &quinn::Connection,
     raw_channel_id: ChannelId,
     max_frame_len: usize,
-) -> FramedWrite<SendStream, QuinnetProtocolCodecEncoder> {
-    let uni_sender = connection
-        .open_uni()
-        .await
-        .expect("Failed to open send stream");
-    FramedWrite::new(
+) -> Option<FramedWrite<SendStream, QuinnetProtocolCodecEncoder>> {
+    // Fails when the connection is closed
+    let uni_sender = match connection.open_uni().await {
+        Ok(uni_sender) => uni_sender,
+        Err(err) => {
+            trace!(
+                "Failed to open a stream for channel {}: {}",
+                raw_channel_id,
+                err
+            );
+            return None;
+        }
+    };
+    Some(FramedWrite::new(
         uni_sender,
         QuinnetProtocolCodecEncoder::new(raw_channel_id, max_frame_len),
-    )
+    ))
 }
 
 pub(crate) async fn ordered_reliable_channel_task(
     mut channel_task: SendChannelTaskData,
     max_frame_len: usize,
 ) {
-    let mut frame_sender =
-        new_uni_frame_sender(&channel_task.connection, channel_task.id, max_frame_len).await;
+    let Some(mut frame_sender) =
+        new_uni_frame_sender(&channel_task.connection, channel_task.id, max_frame_len).await
+    else {
+        return;
+    };
 
     let close_reason = tokio::select! {
         close_reason = channel_task.close_recv.recv() => {
@@ -48,10 +59,8 @@ pub(crate) async fn ordered_reliable_channel_task(
             while let Some(msg_bytes) = channel_task.bytes_recv.recv().await {
                 if let Err(err) = frame_sender.send(msg_bytes).await {
                     error!("Error while sending on Ordered Reliable Channel, {}", err);
-                    channel_task.from_channels_send.send(
-                        ChannelAsyncMessage::LostConnection)
-                        .await
-                        .expect("Failed to signal connection lost on Ordered Reliable Channel");
+                    // Fails if the connection was dropped meanwhile
+                    let _ = channel_task.from_channels_send.send(ChannelAsyncMessage::LostConnection).await;
                 }
             }
         } => {
@@ -106,13 +115,13 @@ pub(crate) async fn unordered_reliable_channel_task(
                 let from_channels_send_clone = channel_task.from_channels_send.clone();
                 let channels_keepalive_clone = channel_task.channels_keepalive.clone();
                 tokio::spawn(async move {
-                    let mut frame_sender = new_uni_frame_sender(&conn,channel_task.id, max_frame_len).await;
+                    let Some(mut frame_sender) = new_uni_frame_sender(&conn, channel_task.id, max_frame_len).await else {
+                        return;
+                    };
                     if let Err(err) = frame_sender.send(msg_bytes).await {
                         error!("Error while sending on Unordered Reliable Channel, {}", err);
-                        from_channels_send_clone.send(
-                            ChannelAsyncMessage::LostConnection)
-                            .await
-                            .expect("Failed to signal connection lost on Unordered Reliable Channel");
+                        // Fails if the connection was dropped meanwhile
+                        let _ = from_channels_send_clone.send(ChannelAsyncMessage::LostConnection).await;
                     }
                     if let Err(err) = frame_sender.into_inner().finish() {
                         warn!("Failed to shutdown Unordered Reliable Channel stream gracefully: {}", err);
@@ -131,8 +140,11 @@ pub(crate) async fn unordered_reliable_channel_task(
             let conn = channel_task.connection.clone();
             let channels_keepalive_clone = channel_task.channels_keepalive.clone();
             tokio::spawn(async move {
-                let mut frame_sender =
-                    new_uni_frame_sender(&conn, channel_task.id, max_frame_len).await;
+                let Some(mut frame_sender) =
+                    new_uni_frame_sender(&conn, channel_task.id, max_frame_len).await
+                else {
+                    return;
+                };
                 if let Err(err) = frame_sender.send(msg_bytes).await {
                     warn!(
                         "Failed to send a remaining message on Unordered Reliable Channel, {}",

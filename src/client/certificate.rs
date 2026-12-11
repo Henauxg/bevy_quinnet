@@ -299,13 +299,18 @@ impl TofuServerVerification {
             }
             CertVerifierBehaviour::RequestClientAction => {
                 let (action_sender, cert_action_recv) = oneshot::channel::<CertVerifierAction>();
-                self.to_sync_client
-                    .try_send(ClientAsyncMessage::CertificateInteractionRequest {
+                if let Err(err) = self.to_sync_client.try_send(
+                    ClientAsyncMessage::CertificateInteractionRequest {
                         status: status.clone(),
                         info: cert_info.clone(),
                         action_sender,
-                    })
-                    .unwrap();
+                    },
+                ) {
+                    return Err(rustls::Error::General(format!(
+                        "Failed to request a CertVerifierAction from client: {}",
+                        err
+                    )));
+                }
                 match block_on(cert_action_recv) {
                     Ok(action) => self.apply_verifier_immediate_action(&action, status, cert_info),
                     Err(err) => Err(rustls::Error::General(format!(
