@@ -4,7 +4,8 @@ use quinn::SendStream;
 use tokio_util::codec::FramedWrite;
 
 use crate::shared::channels::{
-    tasks::SendChannelTaskData, ChannelAsyncMessage, ChannelId, CloseReason,
+    send_queue::QueuedPayload, tasks::SendChannelTaskData, ChannelAsyncMessage, ChannelId,
+    CloseReason,
 };
 
 use super::codec::QuinnetProtocolCodecEncoder;
@@ -45,8 +46,10 @@ pub(crate) async fn ordered_reliable_channel_task(
         }
         _ = async {
             // Send channel messages
-            while let Some(msg_bytes) = channel_task.bytes_recv.recv().await {
-                if let Err(err) = frame_sender.send(msg_bytes).await {
+            while let Some(QueuedPayload { payload, reserved }) = channel_task.bytes_recv.recv().await {
+                let sent = frame_sender.send(payload).await;
+                drop(reserved);
+                if let Err(err) = sent {
                     error!("Error while sending on Ordered Reliable Channel, {}", err);
                     channel_task.from_channels_send.send(
                         ChannelAsyncMessage::LostConnection)
@@ -61,8 +64,8 @@ pub(crate) async fn ordered_reliable_channel_task(
     };
     // No need to try to flush if we know that the peer is already closed
     if close_reason != CloseReason::PeerClosed {
-        while let Ok(msg_bytes) = channel_task.bytes_recv.try_recv() {
-            if let Err(err) = frame_sender.send(msg_bytes).await {
+        while let Ok(QueuedPayload { payload, .. }) = channel_task.bytes_recv.try_recv() {
+            if let Err(err) = frame_sender.send(payload).await {
                 warn!(
                     "Failed to send a remaining message on Ordered Reliable Channel, {}",
                     err
@@ -101,13 +104,15 @@ pub(crate) async fn unordered_reliable_channel_task(
             CloseReason::LocalOrder
         }
         _ = async {
-            while let Some(msg_bytes) = channel_task.bytes_recv.recv().await {
+            while let Some(QueuedPayload { payload, reserved }) = channel_task.bytes_recv.recv().await {
                 let conn = channel_task.connection.clone();
                 let from_channels_send_clone = channel_task.from_channels_send.clone();
                 let channels_keepalive_clone = channel_task.channels_keepalive.clone();
                 tokio::spawn(async move {
                     let mut frame_sender = new_uni_frame_sender(&conn,channel_task.id, max_frame_len).await;
-                    if let Err(err) = frame_sender.send(msg_bytes).await {
+                    let sent = frame_sender.send(payload).await;
+                    drop(reserved);
+                    if let Err(err) = sent {
                         error!("Error while sending on Unordered Reliable Channel, {}", err);
                         from_channels_send_clone.send(
                             ChannelAsyncMessage::LostConnection)
@@ -127,13 +132,13 @@ pub(crate) async fn unordered_reliable_channel_task(
     };
     // No need to try to flush if we know that the peer is already closed
     if close_reason != CloseReason::PeerClosed {
-        while let Ok(msg_bytes) = channel_task.bytes_recv.try_recv() {
+        while let Ok(QueuedPayload { payload, .. }) = channel_task.bytes_recv.try_recv() {
             let conn = channel_task.connection.clone();
             let channels_keepalive_clone = channel_task.channels_keepalive.clone();
             tokio::spawn(async move {
                 let mut frame_sender =
                     new_uni_frame_sender(&conn, channel_task.id, max_frame_len).await;
-                if let Err(err) = frame_sender.send(msg_bytes).await {
+                if let Err(err) = frame_sender.send(payload).await {
                     warn!(
                         "Failed to send a remaining message on Unordered Reliable Channel, {}",
                         err

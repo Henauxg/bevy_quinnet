@@ -1,18 +1,22 @@
 use bytes::Bytes;
 use quinn::VarInt;
 use std::fmt::Debug;
-use tokio::sync::{
-    broadcast,
-    mpsc::{self, error::TrySendError},
-};
+use tokio::sync::{broadcast, mpsc};
 
 mod reliable;
+pub(crate) mod send_queue;
 pub(crate) mod tasks;
 mod unreliable;
 
 pub use reliable::DEFAULT_MAX_RELIABLE_FRAME_LEN;
 
+/// Maximum total size, in bytes, of the payloads waiting to be sent on one channel.
+///
+/// Sending a payload that would go over it fails with [`AsyncChannelError::FullQueue`].
+pub const DEFAULT_SEND_QUEUE_MAX_BYTES: usize = 16 * 1024 * 1024;
+
 use super::error::{AsyncChannelError, ChannelCloseError, ChannelConfigError};
+use send_queue::{SendQueueReceiver, SendQueueSender};
 
 /// Id of an opened channel
 pub type ChannelId = u8;
@@ -93,7 +97,7 @@ pub(crate) enum ChannelSyncMessage {
     CreateChannel {
         id: ChannelId,
         config: ChannelConfig,
-        bytes_to_channel_recv: mpsc::Receiver<Bytes>,
+        bytes_to_channel_recv: SendQueueReceiver,
         channel_close_recv: mpsc::Receiver<()>,
     },
 }
@@ -101,14 +105,14 @@ pub(crate) enum ChannelSyncMessage {
 #[derive(Debug)]
 pub(crate) struct Channel {
     id: ChannelId,
-    sender: mpsc::Sender<Bytes>,
+    sender: SendQueueSender,
     close_sender: mpsc::Sender<()>,
 }
 
 impl Channel {
     pub(crate) fn new(
         id: ChannelId,
-        sender: mpsc::Sender<Bytes>,
+        sender: SendQueueSender,
         close_sender: mpsc::Sender<()>,
     ) -> Self {
         Self {
@@ -123,13 +127,7 @@ impl Channel {
     }
 
     pub(crate) fn send_payload(&self, payload: Bytes) -> Result<(), AsyncChannelError> {
-        match self.sender.try_send(payload) {
-            Ok(_) => Ok(()),
-            Err(err) => match err {
-                TrySendError::Full(_) => Err(AsyncChannelError::FullQueue),
-                TrySendError::Closed(_) => Err(AsyncChannelError::InternalChannelClosed),
-            },
-        }
+        self.sender.try_send(payload)
     }
 
     pub(crate) fn close(&self) -> Result<(), ChannelCloseError> {

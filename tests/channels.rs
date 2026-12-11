@@ -251,3 +251,47 @@ fn max_size_payload() {
     let payload = wait_for_client_message(client_id, channel_id, &mut server_app);
     assert_eq!(payload.len(), DEFAULT_MAX_RELIABLE_FRAME_LEN);
 }
+
+///////////////////////////////////////////////////////////
+///                                                     ///
+///                        Test                         ///
+///                                                     ///
+///////////////////////////////////////////////////////////
+
+#[test]
+fn many_payloads_in_one_frame() {
+    const PAYLOADS: u32 = 1_000;
+    let (mut client_app, mut server_app, _) = start_test_pair();
+    let client_id = wait_for_client_connected(&mut client_app, &mut server_app);
+    let channel_id = get_default_client_channel(&client_app);
+
+    {
+        let mut client = client_app.world_mut().resource_mut::<QuinnetClient>();
+        for i in 0..PAYLOADS {
+            client
+                .connection_mut()
+                .send_payload_on(channel_id, i.to_le_bytes().to_vec())
+                .unwrap();
+        }
+    }
+
+    let mut received = Vec::new();
+    poll_until(
+        "all payloads",
+        DEFAULT_TEST_TIMEOUT,
+        DEFAULT_POLL_INTERVAL,
+        || {
+            server_app.update();
+            let mut server = server_app.world_mut().resource_mut::<QuinnetServer>();
+            while let Some(payload) = server
+                .endpoint_mut()
+                .receive_payload(client_id, channel_id)
+                .unwrap()
+            {
+                received.push(u32::from_le_bytes(payload[..].try_into().unwrap()));
+            }
+            (received.len() == PAYLOADS as usize).then_some(())
+        },
+    );
+    assert_eq!(received, (0..PAYLOADS).collect::<Vec<_>>());
+}

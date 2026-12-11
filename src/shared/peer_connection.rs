@@ -8,14 +8,14 @@ use tokio::sync::mpsc::{
 
 use crate::shared::{
     channels::{
-        Channel, ChannelAsyncMessage, ChannelConfig, ChannelId, ChannelSyncMessage, CloseReason,
-        CloseSend,
+        send_queue::send_queue, Channel, ChannelAsyncMessage, ChannelConfig, ChannelId,
+        ChannelSyncMessage, CloseReason, CloseSend, DEFAULT_SEND_QUEUE_MAX_BYTES,
     },
     error::{
         AsyncChannelError, ChannelCloseError, ChannelCreationError, ConnectionAlreadyClosed,
         ConnectionSendError,
     },
-    DEFAULT_KILL_MESSAGE_QUEUE_SIZE, DEFAULT_MESSAGE_QUEUE_SIZE,
+    DEFAULT_KILL_MESSAGE_QUEUE_SIZE,
 };
 
 mod recv_channels;
@@ -132,8 +132,10 @@ impl<S> PeerConnection<S> {
     ) -> Result<(), ConnectionSendError> {
         match self.send_channels.get(channel_id as usize) {
             Some(Some(channel)) => {
-                self.stats.sent(payload.len());
-                Ok(channel.send_payload(payload)?)
+                let len = payload.len();
+                channel.send_payload(payload)?;
+                self.stats.sent(len);
+                Ok(())
             }
             Some(None) => Err(ConnectionSendError::ChannelClosed),
             None => Err(ConnectionSendError::InvalidChannelId(channel_id)),
@@ -187,7 +189,7 @@ impl<S> PeerConnection<S> {
         config: ChannelConfig,
     ) -> Result<Channel, AsyncChannelError> {
         let (bytes_to_channel_send, bytes_to_channel_recv) =
-            mpsc::channel::<Bytes>(DEFAULT_MESSAGE_QUEUE_SIZE);
+            send_queue(DEFAULT_SEND_QUEUE_MAX_BYTES);
         let (channel_close_send, channel_close_recv) =
             mpsc::channel(DEFAULT_KILL_MESSAGE_QUEUE_SIZE);
 

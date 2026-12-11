@@ -6,6 +6,8 @@
 - Fixed: an empty frame received on a reliable stream caused a panic, and an oversized one was ignored silently. Both now log an error and close the connection ([#56](https://github.com/Henauxg/bevy_quinnet/issues/56))
 - Fixed: sending a payload of exactly `DEFAULT_MAX_RELIABLE_FRAME_LEN` bytes closed the connection
 - Fixed: a possible panic when closing a connection that is receiving payloads
+- Fixed: sending more than 150 payloads on a channel in one frame failed with `FullQueue`. The send queue of each channel is now limited to `DEFAULT_SEND_QUEUE_MAX_BYTES` (16 MiB) instead of 150 payloads ([bevy_replicon_quinnet#12](https://github.com/Henauxg/bevy_replicon_quinnet/issues/12))
+- Fixed: connection statistics counted the sent bytes of payloads that failed to be queued
 
 ## Version 0.23.0 (2026-11-16)
 

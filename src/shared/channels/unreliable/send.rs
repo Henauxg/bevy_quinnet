@@ -3,7 +3,8 @@ use bytes::{BufMut, Bytes, BytesMut};
 use quinn::SendDatagramError;
 
 use crate::shared::channels::{
-    tasks::SendChannelTaskData, ChannelAsyncMessage, ChannelId, CloseReason, PROTOCOL_HEADER_LEN,
+    send_queue::QueuedPayload, tasks::SendChannelTaskData, ChannelAsyncMessage, ChannelId,
+    CloseReason, PROTOCOL_HEADER_LEN,
 };
 
 pub(crate) async fn unreliable_channel_task(mut task: SendChannelTaskData) {
@@ -20,8 +21,8 @@ pub(crate) async fn unreliable_channel_task(mut task: SendChannelTaskData) {
             CloseReason::LocalOrder
         }
         _ = async {
-            while let Some(msg_bytes) = task.bytes_recv.recv().await {
-                if let Err(err) = send_unreliable_message(&task.connection, msg_bytes, task.id) {
+            while let Some(QueuedPayload { payload, .. }) = task.bytes_recv.recv().await {
+                if let Err(err) = send_unreliable_message(&task.connection, payload, task.id) {
                     error!("Error while sending message on Unreliable Channel, {}", err);
                     match err {
                         SendDatagramError::UnsupportedByPeer => (),
@@ -43,8 +44,8 @@ pub(crate) async fn unreliable_channel_task(mut task: SendChannelTaskData) {
     };
     // No need to try to flush if we know that the peer is already closed
     if close_reason != CloseReason::PeerClosed {
-        while let Ok(msg_bytes) = task.bytes_recv.try_recv() {
-            if let Err(err) = send_unreliable_message(&task.connection, msg_bytes, task.id) {
+        while let Ok(QueuedPayload { payload, .. }) = task.bytes_recv.try_recv() {
+            if let Err(err) = send_unreliable_message(&task.connection, payload, task.id) {
                 warn!(
                     "Failed to send a remaining message on Unreliable Channel, {}",
                     err
