@@ -16,7 +16,9 @@ pub mod error;
 /// Connection functionalities shared by client & server
 pub mod peer_connection;
 
-/// Default max size of async channels used to hold network messages. 1 async channel per connection.
+/// Maximum number of received payloads waiting to be read, per connection.
+///
+/// See [`channels::DEFAULT_SEND_QUEUE_MAX_BYTES`] for the payloads waiting to be sent.
 pub const DEFAULT_MESSAGE_QUEUE_SIZE: usize = 150;
 /// Default period of inactivity before sending a keep-alive packet
 ///

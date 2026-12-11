@@ -1,5 +1,4 @@
 use bevy::log::trace;
-use bytes::Bytes;
 use tokio::sync::mpsc;
 
 use crate::shared::{
@@ -8,6 +7,7 @@ use crate::shared::{
             recv::reliable_channels_receiver_task,
             send::{ordered_reliable_channel_task, unordered_reliable_channel_task},
         },
+        send_queue::SendQueueReceiver,
         unreliable::{recv::unreliable_channel_receiver_task, send::unreliable_channel_task},
         ChannelConfig, ChannelId, ChannelSyncMessage, CloseRecv, CLOSE_CODE_NORMAL,
     },
@@ -39,7 +39,7 @@ pub(crate) struct SendChannelTaskData {
     pub(crate) from_channels_send: ChannelAsyncMsgSend,
     pub(crate) close_recv: CloseRecv,
     pub(crate) channel_close_recv: mpsc::Receiver<()>,
-    pub(crate) bytes_recv: mpsc::Receiver<Bytes>,
+    pub(crate) bytes_recv: SendQueueReceiver,
 }
 
 pub(crate) async fn send_channels_tasks_spawner(
