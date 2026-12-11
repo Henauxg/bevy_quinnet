@@ -9,6 +9,8 @@ use tokio::sync::mpsc;
 use crate::shared::error::AsyncChannelError;
 
 /// Creates the queue of payloads waiting to be sent on a channel, limited to `max_bytes` in total.
+///
+/// A payload counts in the total until it is dropped, after being written to the connection.
 pub(crate) fn send_queue(max_bytes: usize) -> (SendQueueSender, SendQueueReceiver) {
     let (sender, receiver) = mpsc::unbounded_channel();
     let sender = SendQueueSender {
@@ -19,11 +21,11 @@ pub(crate) fn send_queue(max_bytes: usize) -> (SendQueueSender, SendQueueReceive
     (sender, receiver)
 }
 
-pub(crate) type SendQueueReceiver = mpsc::UnboundedReceiver<QueuedPayload>;
+pub(crate) type SendQueueReceiver = mpsc::UnboundedReceiver<Bytes>;
 
 #[derive(Debug)]
 pub(crate) struct SendQueueSender {
-    sender: mpsc::UnboundedSender<QueuedPayload>,
+    sender: mpsc::UnboundedSender<Bytes>,
     queued_bytes: Arc<AtomicUsize>,
     max_bytes: usize,
 }
@@ -48,33 +50,32 @@ impl SendQueueSender {
                 Err(current) => queued = current,
             }
         }
-        let reserved = ReservedBytes {
+        let payload = Bytes::from_owner(CountedPayload {
+            payload,
             queued_bytes: self.queued_bytes.clone(),
-            len,
-        };
+        });
         self.sender
-            .send(QueuedPayload { payload, reserved })
+            .send(payload)
             .map_err(|_| AsyncChannelError::InternalChannelClosed)
     }
 }
 
-#[derive(Debug)]
-pub(crate) struct QueuedPayload {
-    pub(crate) payload: Bytes,
-    /// Drop it once the payload is written to the connection.
-    pub(crate) reserved: ReservedBytes,
-}
-
-/// Bytes counted in a queue's total until this is dropped.
-#[derive(Debug)]
-pub(crate) struct ReservedBytes {
+/// Removes its bytes from the queue's total when dropped.
+struct CountedPayload {
+    payload: Bytes,
     queued_bytes: Arc<AtomicUsize>,
-    len: usize,
 }
 
-impl Drop for ReservedBytes {
+impl AsRef<[u8]> for CountedPayload {
+    fn as_ref(&self) -> &[u8] {
+        &self.payload
+    }
+}
+
+impl Drop for CountedPayload {
     fn drop(&mut self) {
-        self.queued_bytes.fetch_sub(self.len, Ordering::Relaxed);
+        self.queued_bytes
+            .fetch_sub(self.payload.len(), Ordering::Relaxed);
     }
 }
 
@@ -101,13 +102,13 @@ mod tests {
     #[test]
     fn frees_bytes_when_the_payload_is_dropped() {
         let (sender, mut receiver) = send_queue(10);
-        sender.try_send(Bytes::from_static(&[0; 10])).unwrap();
+        sender.try_send(Bytes::from_static(&[1; 10])).unwrap();
 
-        let QueuedPayload { payload, reserved } = receiver.try_recv().unwrap();
-        assert_eq!(payload.len(), 10);
+        let payload = receiver.try_recv().unwrap();
+        assert_eq!(&payload[..], &[1; 10]);
         assert_eq!(queued_bytes(&sender), 10);
 
-        drop(reserved);
+        drop(payload);
         assert_eq!(queued_bytes(&sender), 0);
         sender.try_send(Bytes::from_static(&[0; 10])).unwrap();
     }
@@ -129,8 +130,8 @@ mod tests {
         let (sender, mut receiver) = send_queue(1_000);
         let consumer = std::thread::spawn(move || {
             let mut received = 0;
-            while let Some(queued) = receiver.blocking_recv() {
-                assert!(queued.payload.len() <= 1_000);
+            while let Some(payload) = receiver.blocking_recv() {
+                assert!(payload.len() <= 1_000);
                 received += 1;
             }
             received
