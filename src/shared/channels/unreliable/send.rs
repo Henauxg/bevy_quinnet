@@ -28,10 +28,8 @@ pub(crate) async fn unreliable_channel_task(mut task: SendChannelTaskData) {
                         SendDatagramError::Disabled => (),
                         SendDatagramError::TooLarge => (),
                         SendDatagramError::ConnectionLost(_) => {
-                            task.from_channels_send.send(
-                                ChannelAsyncMessage::LostConnection)
-                                .await
-                                .expect("Failed to signal connection lost from channels");
+                            // Fails if the connection was dropped meanwhile
+                            let _ = task.from_channels_send.send(ChannelAsyncMessage::LostConnection).await;
                         },
                     }
                 }

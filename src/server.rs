@@ -382,17 +382,22 @@ async fn client_connection_task(
         mpsc::channel::<ChannelSyncMessage>(DEFAULT_QCHANNEL_MESSAGES_CHANNEL_SIZE);
 
     // Signal the sync server of this new connection
-    to_sync_endpoint_send
-        .send(ServerAsyncMessage::ClientConnected(PeerConnection::new(
-            ServerConnection::new(connection_handle.clone(), to_connection_send),
-            bytes_from_client_recv,
-            client_close_send.clone(),
-            from_channels_recv,
-            to_channels_send,
-            recv_channels_cfg,
-        )))
+    let new_connection = PeerConnection::new(
+        ServerConnection::new(connection_handle.clone(), to_connection_send),
+        bytes_from_client_recv,
+        client_close_send.clone(),
+        from_channels_recv,
+        to_channels_send,
+        recv_channels_cfg,
+    );
+    // Fails when the endpoint is stopped
+    if to_sync_endpoint_send
+        .send(ServerAsyncMessage::ClientConnected(new_connection))
         .await
-        .expect("Failed to signal connection to sync client");
+        .is_err()
+    {
+        return;
+    }
 
     // Wait for the sync server response before spawning connection tasks.
     match from_sync_server_recv.recv().await {
@@ -417,13 +422,10 @@ async fn client_connection_task(
                 tokio::spawn(async move {
                     let _conn_err = conn.closed().await;
                     info!("Connection {} closed: {}", client_id, _conn_err);
-                    // If we requested the connection to close, channel may have been closed already.
-                    if !to_sync_server.is_closed() {
-                        to_sync_server
-                            .send(ServerAsyncMessage::ClientConnectionClosed(client_id))
-                            .await
-                            .expect("Failed to signal connection lost in async connection");
-                    }
+                    // Fails if the endpoint was stopped meanwhile
+                    let _ = to_sync_server
+                        .send(ServerAsyncMessage::ClientConnectionClosed(client_id))
+                        .await;
                 });
             };
 

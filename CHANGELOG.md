@@ -9,6 +9,7 @@
 - Fixed: sending more than 150 payloads on a channel in one frame failed with `FullQueue`. The send queue of each channel is now limited to `DEFAULT_SEND_QUEUE_MAX_BYTES` (16 MiB) instead of 150 payloads ([bevy_replicon_quinnet#12](https://github.com/Henauxg/bevy_replicon_quinnet/issues/12))
 - Fixed: connection statistics counted the sent bytes of payloads that failed to be queued
 - Fixed: a peer could make the receiver reserve 8 MiB of memory per stream by sending only a frame header
+- Fixed: background tasks panicked when a connection closed early, for example when a client left right after connecting, or cancelled while connecting
 
 ## Version 0.23.0 (2026-11-16)
 
