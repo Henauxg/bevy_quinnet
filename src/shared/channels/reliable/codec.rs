@@ -114,10 +114,8 @@ impl QuinnetProtocolCodecDecoder {
         // src.advance(self.builder.get_num_skip());
         src.advance(RELIABLE_FRAME_LENGTH_FIELD_LEN);
 
-        // Ensure that the buffer has enough space to read the incoming
-        // payload
-        src.reserve(payload_length.saturating_sub(src.len()));
-
+        // Don't reserve `payload_length` here: the peer could announce large frames without sending them.
+        // The buffer grows as data is received.
         Ok(Some(payload_length))
     }
 
@@ -160,5 +158,19 @@ impl Decoder for QuinnetProtocolCodecDecoder {
             }
             None => Ok(None),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn header_does_not_reserve_the_announced_payload() {
+        let mut decoder = QuinnetProtocolCodecDecoder::new(8 * 1024 * 1024);
+        // Announces an 8 MiB frame on channel 0.
+        let mut src = BytesMut::from(&[0x00, 0x80, 0x00, 0x00, 0][..]);
+        assert!(decoder.decode(&mut src).unwrap().is_none());
+        assert!(src.capacity() < 1024);
     }
 }
