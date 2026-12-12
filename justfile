@@ -12,7 +12,7 @@ check:
     @echo "==> fmt"
     cargo fmt --all -- --check
     @echo "==> clippy"
-    cargo clippy --workspace --all-features --locked -- -D warnings
+    cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
     @echo "==> checking workspace"
     cargo check --workspace --all-features --locked
     @echo "==> testing library"
