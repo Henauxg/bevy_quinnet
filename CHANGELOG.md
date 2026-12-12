@@ -7,6 +7,7 @@
 - Breaking: added `transport_cfg: Arc<quinn::TransportConfig>` to `ClientConnectionConfigurationDefaultables` and `ServerEndpointConfigurationDefaultables`, to set quinn's transport settings such as the idle timeout and stream limits ([#55](https://github.com/Henauxg/bevy_quinnet/issues/55)). The server's default keeps the keep-alive every `DEFAULT_KEEP_ALIVE_INTERVAL_S`, which a custom config replaces
 - Breaking: removed `EndpointStartError::LockAcquisitionFailure`, which can no longer happen
 - Breaking: added `max_connections` to `ServerEndpointConfigurationDefaultables`, to refuse new clients above a number of connections ([#55](https://github.com/Henauxg/bevy_quinnet/issues/55)). Defaults to no limit
+- Breaking: added `InvalidConfiguration`, `EndpointCreation` and `QuicConnectError` to `QuinnetConnectionError`. A client that can't start its connection, for example with an IPv4 local address and an IPv6 server address, now gets a `ConnectionFailedEvent`
 - Breaking: added `address_validation` to `ServerEndpointConfigurationDefaultables`. New clients must prove their address while 64 handshakes or more are pending (`AddressValidation::WhenBusy(64)`), so a flood from fake addresses can't make the server spend memory. This costs those clients one round trip
 - Struct literals of these configurations need `..Default::default()` if they don't set the new fields
 - Re-export `quinn`, for its configuration types

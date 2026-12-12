@@ -652,32 +652,41 @@ pub(crate) async fn async_connection_task(
         local_id, endpoint_config.server_addr
     );
 
-    let mut client_cfg = configure_client(cert_mode, to_sync_client_send.clone())
-        .expect("Failed to configure client");
+    // The error is converted right away: it isn't `Send`, so it can't be held across an `await`.
+    let client_cfg = configure_client(cert_mode, to_sync_client_send.clone())
+        .map_err(|err| QuinnetConnectionError::InvalidConfiguration(err.to_string()));
+    let mut client_cfg = match client_cfg {
+        Ok(client_cfg) => client_cfg,
+        Err(err) => {
+            signal_connection_failure(local_id, &to_sync_client_send, err).await;
+            return;
+        }
+    };
     client_cfg.transport_config(transport_cfg);
 
-    let mut endpoint = Endpoint::client(endpoint_config.local_bind_addr)
-        .expect("Failed to create client endpoint");
+    let mut endpoint = match Endpoint::client(endpoint_config.local_bind_addr) {
+        Ok(endpoint) => endpoint,
+        Err(err) => {
+            let err = QuinnetConnectionError::EndpointCreation(Arc::new(err));
+            signal_connection_failure(local_id, &to_sync_client_send, err).await;
+            return;
+        }
+    };
     endpoint.set_default_client_config(client_cfg);
 
-    let connection = endpoint
-        .connect(
-            endpoint_config.server_addr,
-            &endpoint_config.server_hostname,
-        )
-        .expect("Failed to connect: configuration error")
-        .await;
-
-    match connection {
-        Err(e) => {
-            error!("Connection {}, error while connecting: {}", local_id, e);
-            // Signal connection failure. Fails if the connection was closed by the app meanwhile.
-            let _ = to_sync_client_send
-                .send(ClientAsyncMessage::ConnectionFailed(
-                    QuinnetConnectionError::from(e),
-                ))
-                .await;
+    let connecting = match endpoint.connect(
+        endpoint_config.server_addr,
+        &endpoint_config.server_hostname,
+    ) {
+        Ok(connecting) => connecting,
+        Err(err) => {
+            signal_connection_failure(local_id, &to_sync_client_send, err.into()).await;
+            return;
         }
+    };
+
+    match connecting.await {
+        Err(err) => signal_connection_failure(local_id, &to_sync_client_send, err.into()).await,
         Ok(connection_handle) => {
             // Spawn a task to listen for the underlying connection being closed
             {
@@ -745,6 +754,21 @@ pub(crate) async fn async_connection_task(
             }
         }
     }
+}
+
+async fn signal_connection_failure(
+    connection_id: ConnectionLocalId,
+    to_sync_client_send: &ClientAsyncMsgSend,
+    err: QuinnetConnectionError,
+) {
+    error!(
+        "Connection {}, error while connecting: {}",
+        connection_id, err
+    );
+    // Fails if the connection was closed by the app meanwhile
+    let _ = to_sync_client_send
+        .send(ClientAsyncMessage::ConnectionFailed(err))
+        .await;
 }
 
 async fn signal_connected(

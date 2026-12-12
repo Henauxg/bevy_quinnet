@@ -1,4 +1,4 @@
-use std::{collections::HashMap, sync::Arc, time::Duration};
+use std::{collections::HashMap, net::Ipv4Addr, sync::Arc, time::Duration};
 
 use bevy::{
     app::{App, ScheduleRunnerPlugin},
@@ -10,6 +10,7 @@ use bevy_quinnet::{
             CertInteractionEvent, CertVerificationStatus, CertVerifierAction,
             CertVerifierBehaviour, CertificateVerificationMode, KnownHosts, TrustOnFirstUseConfig,
         },
+        connection::ClientAddrConfiguration,
         ClientConnectionConfiguration, ClientConnectionConfigurationDefaultables, QuinnetClient,
         QuinnetClientPlugin,
     },
@@ -338,4 +339,63 @@ fn always_validate_addresses() {
     let port = server_listen_port(&server_app);
     let mut client_app = start_simple_client_app(port);
     wait_for_client_connected(&mut client_app, &mut server_app);
+}
+
+///////////////////////////////////////////////////////////
+///                                                     ///
+///                        Test                         ///
+///                                                     ///
+///////////////////////////////////////////////////////////
+
+#[test]
+fn misconfigured_client_fails_to_connect() {
+    let mut server_app = start_simple_server_app();
+    let port = server_listen_port(&server_app);
+
+    // IPv4 local address, IPv6 server address
+    check_connection_fails(
+        &mut server_app,
+        ClientAddrConfiguration::from_ips(SERVER_IP, port, Ipv4Addr::UNSPECIFIED, 0),
+        CertificateVerificationMode::SkipVerification,
+    );
+    // A folder can't be read as a known hosts file
+    check_connection_fails(
+        &mut server_app,
+        default_client_addr_configuration(port),
+        CertificateVerificationMode::TrustOnFirstUse(TrustOnFirstUseConfig {
+            known_hosts: KnownHosts::HostsFile("tests".to_string()),
+            ..Default::default()
+        }),
+    );
+}
+
+fn check_connection_fails(
+    server_app: &mut App,
+    addr_config: ClientAddrConfiguration,
+    cert_mode: CertificateVerificationMode,
+) {
+    let mut client_app = build_cert_client_app();
+    client_app
+        .world_mut()
+        .resource_mut::<QuinnetClient>()
+        .open_connection(ClientConnectionConfiguration {
+            addr_config,
+            cert_mode,
+            defaultables: Default::default(),
+        })
+        .unwrap();
+    poll_apps_until(
+        "connection failure",
+        Some(&mut client_app),
+        Some(server_app),
+        DEFAULT_TEST_TIMEOUT,
+        DEFAULT_POLL_INTERVAL,
+        |client, _| {
+            client?
+                .world()
+                .resource::<QuinnetClient>()
+                .is_disconnected()
+                .then_some(())
+        },
+    );
 }

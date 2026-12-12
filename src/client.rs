@@ -87,8 +87,17 @@ impl Default for ClientConnectionConfigurationDefaultables {
 /// Possible errors occurring while a client is connecting to a server
 #[derive(thiserror::Error, Debug, Clone)]
 pub enum QuinnetConnectionError {
+    /// The client could not be configured, for example because its known hosts file could not be read
+    #[error("Invalid client configuration: {0}")]
+    InvalidConfiguration(String),
+    /// The client's endpoint could not be created, for example because its local bind address is not available
+    #[error("Failed to create the client endpoint: {0}")]
+    EndpointCreation(Arc<std::io::Error>),
+    /// The connection could not start, for example because the local bind address and the server address use different IP versions
+    #[error("Failed to start the connection: {0}")]
+    QuicConnectError(#[from] quinn::ConnectError),
     /// A quic error occurred during the connection
-    #[error("Quic connection error")]
+    #[error("Quic connection error: {0}")]
     QuicConnectionError(#[from] quinn::ConnectionError),
     /// Client received an invalid client id
     #[error("Client received an invalid client id")]
