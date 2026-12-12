@@ -1,9 +1,20 @@
 use bevy::prelude::App;
 
 use bevy_quinnet::{
-    client::{ClientPayloadSendError, QuinnetClient, QuinnetClientPlugin},
-    server::{QuinnetServer, QuinnetServerPlugin, ServerGroupPayloadSendError},
-    shared::channels::{ChannelConfig, DEFAULT_MAX_RELIABLE_FRAME_LEN},
+    client::{
+        certificate::CertificateVerificationMode, ClientConnectionConfiguration,
+        ClientConnectionConfigurationDefaultables, ClientPayloadSendError, ClientSendError,
+        QuinnetClient, QuinnetClientPlugin,
+    },
+    server::{
+        QuinnetServer, QuinnetServerPlugin, ServerEndpointConfigurationDefaultables,
+        ServerGroupPayloadSendError,
+    },
+    shared::{
+        channels::{ChannelConfig, DEFAULT_MAX_RELIABLE_FRAME_LEN},
+        error::{AsyncChannelError, ConnectionSendError},
+        peer_connection::RecvChannelsConfiguration,
+    },
 };
 
 // https://github.com/rust-lang/rust/issues/46379
@@ -294,4 +305,83 @@ fn many_payloads_in_one_frame() {
         },
     );
     assert_eq!(received, (0..PAYLOADS).collect::<Vec<_>>());
+}
+
+///////////////////////////////////////////////////////////
+///                                                     ///
+///                        Test                         ///
+///                                                     ///
+///////////////////////////////////////////////////////////
+
+#[test]
+fn raised_max_frame_size() {
+    const MAX_FRAME_SIZE: usize = 2 * DEFAULT_MAX_RELIABLE_FRAME_LEN;
+    let mut server_app =
+        start_server_app_with_defaultables(ServerEndpointConfigurationDefaultables {
+            recv_channels_cfg: RecvChannelsConfiguration {
+                max_frame_size: MAX_FRAME_SIZE,
+                ..Default::default()
+            },
+            ..Default::default()
+        });
+    let port = server_listen_port(&server_app);
+    let mut client_app = start_simple_client_app(port);
+    let client_id = wait_for_client_connected(&mut client_app, &mut server_app);
+    let channel_id = open_client_channel(
+        ChannelConfig::OrderedReliable {
+            max_frame_size: MAX_FRAME_SIZE,
+        },
+        &mut client_app,
+    );
+
+    client_app
+        .world_mut()
+        .resource_mut::<QuinnetClient>()
+        .connection_mut()
+        .send_payload_on(channel_id, vec![0; MAX_FRAME_SIZE])
+        .unwrap();
+
+    let payload = wait_for_client_message(client_id, channel_id, &mut server_app);
+    assert_eq!(payload.len(), MAX_FRAME_SIZE);
+}
+
+///////////////////////////////////////////////////////////
+///                                                     ///
+///                        Test                         ///
+///                                                     ///
+///////////////////////////////////////////////////////////
+
+#[test]
+fn lowered_send_queue_max_bytes() {
+    let mut server_app = start_simple_server_app();
+    let port = server_listen_port(&server_app);
+    let mut client_app = build_cert_client_app();
+    client_app
+        .world_mut()
+        .resource_mut::<QuinnetClient>()
+        .open_connection(ClientConnectionConfiguration {
+            addr_config: default_client_addr_configuration(port),
+            cert_mode: CertificateVerificationMode::SkipVerification,
+            defaultables: ClientConnectionConfigurationDefaultables {
+                send_queue_max_bytes: 1_000,
+                ..Default::default()
+            },
+        })
+        .unwrap();
+    wait_for_client_connected(&mut client_app, &mut server_app);
+
+    let mut client = client_app.world_mut().resource_mut::<QuinnetClient>();
+    let channel_id = client.connection().default_channel().unwrap();
+    assert!(matches!(
+        client
+            .connection_mut()
+            .send_payload_on(channel_id, vec![0; 1_001]),
+        Err(ClientSendError::ConnectionSendError(
+            ConnectionSendError::ChannelSendError(AsyncChannelError::FullQueue)
+        ))
+    ));
+    client
+        .connection_mut()
+        .send_payload_on(channel_id, vec![0; 1_000])
+        .unwrap();
 }

@@ -13,6 +13,8 @@ pub use reliable::DEFAULT_MAX_RELIABLE_FRAME_LEN;
 /// Maximum total size, in bytes, of the payloads waiting to be sent on one channel.
 ///
 /// Sending a payload that would go over it fails with [`AsyncChannelError::FullQueue`].
+///
+/// Default value of `send_queue_max_bytes` in the client's and the server's configuration.
 pub const DEFAULT_SEND_QUEUE_MAX_BYTES: usize = 16 * 1024 * 1024;
 
 use super::error::{AsyncChannelError, ChannelCloseError, ChannelConfigError};
@@ -45,14 +47,14 @@ pub enum ChannelConfig {
     OrderedReliable {
         /// Maximum size of payloads sent on this channel, in bytes
         ///
-        /// The receiver always closes the connection when a payload is larger than [DEFAULT_MAX_RELIABLE_FRAME_LEN].
+        /// The receiver closes the connection when a payload is larger than its own limit, `RecvChannelsConfiguration::max_frame_size`.
         max_frame_size: usize,
     },
     /// An UnorderedReliable channel ensures that messages sent are delivered, but they may be delivered out of order.
     UnorderedReliable {
         /// Maximum size of payloads sent on this channel, in bytes
         ///
-        /// The receiver always closes the connection when a payload is larger than [DEFAULT_MAX_RELIABLE_FRAME_LEN].
+        /// The receiver closes the connection when a payload is larger than its own limit, `RecvChannelsConfiguration::max_frame_size`.
         max_frame_size: usize,
     },
     /// Channel which transmits messages as unreliable and unordered datagrams (may be lost or delivered out of order).

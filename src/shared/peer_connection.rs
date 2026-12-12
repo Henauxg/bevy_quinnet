@@ -9,7 +9,7 @@ use tokio::sync::mpsc::{
 use crate::shared::{
     channels::{
         send_queue::send_queue, Channel, ChannelAsyncMessage, ChannelConfig, ChannelId,
-        ChannelSyncMessage, CloseReason, CloseSend, DEFAULT_SEND_QUEUE_MAX_BYTES,
+        ChannelSyncMessage, CloseReason, CloseSend,
     },
     error::{
         AsyncChannelError, ChannelCloseError, ChannelCreationError, ConnectionAlreadyClosed,
@@ -100,6 +100,7 @@ pub struct PeerConnection<S> {
     recv_channels_payloads: Vec<std::collections::VecDeque<Bytes>>,
     /// Parameters for the connection
     recv_channels_cfg: RecvChannelsConfiguration,
+    send_queue_max_bytes: usize,
 }
 
 impl<S> PeerConnection<S> {
@@ -110,10 +111,12 @@ impl<S> PeerConnection<S> {
         from_channels_recv: ChannelAsyncMsgRecv,
         to_channels_send: ChannelSyncMsgSend,
         recv_channels_cfg: RecvChannelsConfiguration,
+        send_queue_max_bytes: usize,
     ) -> Self {
         Self {
             recv_channels_payloads: Vec::new(),
             recv_channels_cfg,
+            send_queue_max_bytes,
 
             specific,
             send_channels: Vec::new(),
@@ -123,6 +126,11 @@ impl<S> PeerConnection<S> {
             from_channels_recv,
             stats: ConnectionStats::default(),
         }
+    }
+
+    #[cfg(feature = "client")]
+    pub(crate) fn recv_channels_cfg(&self) -> &RecvChannelsConfiguration {
+        &self.recv_channels_cfg
     }
 
     pub(crate) fn internal_send_payload(
@@ -188,8 +196,7 @@ impl<S> PeerConnection<S> {
         id: ChannelId,
         config: ChannelConfig,
     ) -> Result<Channel, AsyncChannelError> {
-        let (bytes_to_channel_send, bytes_to_channel_recv) =
-            send_queue(DEFAULT_SEND_QUEUE_MAX_BYTES);
+        let (bytes_to_channel_send, bytes_to_channel_recv) = send_queue(self.send_queue_max_bytes);
         let (channel_close_send, channel_close_recv) =
             mpsc::channel(DEFAULT_KILL_MESSAGE_QUEUE_SIZE);
 

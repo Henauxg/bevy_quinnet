@@ -26,6 +26,7 @@ use crate::{
         channels::{
             tasks::{spawn_recv_channels_tasks, spawn_send_channels_tasks_spawner},
             ChannelAsyncMessage, ChannelId, ChannelSyncMessage, SendChannelsConfiguration,
+            DEFAULT_SEND_QUEUE_MAX_BYTES,
         },
         peer_connection::PeerConnection,
         AsyncRuntime, ClientId, QuinnetSyncPreUpdate, DEFAULT_INTERNAL_MESSAGES_CHANNEL_SIZE,
@@ -193,12 +194,33 @@ pub struct ServerEndpointConfiguration {
 }
 
 /// Every configuration fields of a server's [Endpoint] that can be defaulted
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Clone)]
 pub struct ServerEndpointConfigurationDefaultables {
     /// Configuration of the send channels opened on each connection accepted by this endpoint
     pub send_channels_cfg: SendChannelsConfiguration,
     /// Configuration for the recv channels for each connection accepted by this endpoint
     pub recv_channels_cfg: crate::shared::peer_connection::RecvChannelsConfiguration,
+    /// Maximum size, in bytes, of the payloads waiting to be sent on each channel of a connection.
+    ///
+    /// Sending a payload that would go over it fails with `FullQueue`. Defaults to [DEFAULT_SEND_QUEUE_MAX_BYTES].
+    pub send_queue_max_bytes: usize,
+}
+
+impl Default for ServerEndpointConfigurationDefaultables {
+    fn default() -> Self {
+        Self {
+            send_channels_cfg: Default::default(),
+            recv_channels_cfg: Default::default(),
+            send_queue_max_bytes: DEFAULT_SEND_QUEUE_MAX_BYTES,
+        }
+    }
+}
+
+/// Settings applied to each connection accepted by the endpoint.
+#[derive(Clone)]
+struct ConnectionsConfig {
+    recv_channels_cfg: crate::shared::peer_connection::RecvChannelsConfiguration,
+    send_queue_max_bytes: usize,
 }
 
 impl QuinnetServer {
@@ -264,14 +286,17 @@ impl QuinnetServer {
         let local_addr = socket.local_addr()?;
 
         info!("Starting endpoint on: {local_addr} ...");
-        let recv_channels_cfg_clone = config.defaultables.recv_channels_cfg.clone();
+        let connections_cfg = ConnectionsConfig {
+            recv_channels_cfg: config.defaultables.recv_channels_cfg.clone(),
+            send_queue_max_bytes: config.defaultables.send_queue_max_bytes,
+        };
         self.runtime.spawn(async move {
             endpoint_task(
                 socket,
                 quinn_endpoint_config,
                 to_sync_endpoint_send.clone(),
                 endpoint_close_recv,
-                recv_channels_cfg_clone,
+                connections_cfg,
             )
             .await;
         });
@@ -319,7 +344,7 @@ async fn endpoint_task(
     endpoint_config: ServerConfig,
     to_sync_endpoint_send: mpsc::Sender<ServerAsyncMessage>,
     mut endpoint_close_recv: broadcast::Receiver<()>,
-    recv_channels_cfg: crate::shared::peer_connection::RecvChannelsConfiguration,
+    connections_cfg: ConnectionsConfig,
 ) {
     let endpoint = QuinnEndpoint::new(
         EndpointConfig::default(),
@@ -344,7 +369,7 @@ async fn endpoint_task(
                     break;
                 };
                 let to_sync_endpoint_send = to_sync_endpoint_send.clone();
-                let recv_channels_cfg = recv_channels_cfg.clone();
+                let connections_cfg = connections_cfg.clone();
                 connection_tasks.spawn(async move {
                     match incoming.await {
                         Err(err) => error!("An incoming connection failed: {}", err),
@@ -352,7 +377,7 @@ async fn endpoint_task(
                             client_connection_task(
                                 connection,
                                 to_sync_endpoint_send,
-                                recv_channels_cfg,
+                                connections_cfg,
                             )
                             .await
                         }
@@ -368,8 +393,9 @@ async fn endpoint_task(
 async fn client_connection_task(
     connection_handle: quinn::Connection,
     to_sync_endpoint_send: mpsc::Sender<ServerAsyncMessage>,
-    recv_channels_cfg: crate::shared::peer_connection::RecvChannelsConfiguration,
+    connections_cfg: ConnectionsConfig,
 ) {
+    let max_frame_size = connections_cfg.recv_channels_cfg.max_frame_size;
     let (client_close_send, client_close_recv) =
         broadcast::channel(DEFAULT_KILL_MESSAGE_QUEUE_SIZE);
     let (bytes_from_client_send, bytes_from_client_recv) =
@@ -388,7 +414,8 @@ async fn client_connection_task(
         client_close_send.clone(),
         from_channels_recv,
         to_channels_send,
-        recv_channels_cfg,
+        connections_cfg.recv_channels_cfg,
+        connections_cfg.send_queue_max_bytes,
     );
     // Fails when the endpoint is stopped
     if to_sync_endpoint_send
@@ -434,6 +461,7 @@ async fn client_connection_task(
                 client_id,
                 client_close_recv.resubscribe(),
                 bytes_from_client_send,
+                max_frame_size,
             );
 
             spawn_send_channels_tasks_spawner(

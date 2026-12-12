@@ -260,6 +260,7 @@ pub(crate) struct AsyncConnectionConfig {
     pub local_id: ConnectionLocalId,
     pub endpoint_config: ClientAddrConfiguration,
     pub cert_mode: CertificateVerificationMode,
+    pub recv_max_frame_size: usize,
 }
 
 pub(crate) fn create_client_connection_async_channels() -> (
@@ -482,6 +483,7 @@ impl ClientSideConnection {
                 local_id: self.specific.local_id,
                 endpoint_config: self.specific.addr_config.clone(),
                 cert_mode: self.specific.cert_mode.clone(),
+                recv_max_frame_size: self.recv_channels_cfg().max_frame_size,
             };
             self.specific.runtime.spawn(async move {
                 async_connection_task(
@@ -631,6 +633,7 @@ pub(crate) async fn async_connection_task(
         local_id,
         endpoint_config,
         cert_mode,
+        recv_max_frame_size,
     }: AsyncConnectionConfig,
     to_sync_client_send: ClientAsyncMsgSend,
     bytes_from_server_send: PayloadSend,
@@ -688,6 +691,7 @@ pub(crate) async fn async_connection_task(
                 local_id,
                 close_recv.resubscribe(),
                 bytes_from_server_send,
+                recv_max_frame_size,
             );
 
             spawn_send_channels_tasks_spawner(

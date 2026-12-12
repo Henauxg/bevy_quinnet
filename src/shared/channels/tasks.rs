@@ -107,6 +107,7 @@ pub(crate) fn spawn_recv_channels_tasks(
     connection_id: u64,
     close_recv: CloseRecv,
     bytes_incoming_send: PayloadSend,
+    max_frame_size: usize,
 ) {
     // Spawn a task to listen for reliable messages
     {
@@ -119,6 +120,7 @@ pub(crate) fn spawn_recv_channels_tasks(
                 connection_handle,
                 close_recv,
                 bytes_incoming_send,
+                max_frame_size,
             )
             .await
         });
