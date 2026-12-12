@@ -3,7 +3,7 @@ use std::{
         hash_map::{Iter, IterMut},
         HashMap,
     },
-    sync::Mutex,
+    sync::{Arc, Mutex},
 };
 
 use bevy::prelude::*;
@@ -67,6 +67,10 @@ pub struct ClientConnectionConfigurationDefaultables {
     ///
     /// Sending a payload that would go over it fails with `FullQueue`. Defaults to [DEFAULT_SEND_QUEUE_MAX_BYTES].
     pub send_queue_max_bytes: usize,
+    /// quinn's transport settings for the connection: idle timeout, stream limits, flow control windows...
+    ///
+    /// Defaults to quinn's defaults.
+    pub transport_cfg: Arc<quinn::TransportConfig>,
 }
 
 impl Default for ClientConnectionConfigurationDefaultables {
@@ -75,6 +79,7 @@ impl Default for ClientConnectionConfigurationDefaultables {
             send_channels_cfg: Default::default(),
             recv_channels_cfg: Default::default(),
             send_queue_max_bytes: DEFAULT_SEND_QUEUE_MAX_BYTES,
+            transport_cfg: Default::default(),
         }
     }
 }
@@ -257,6 +262,7 @@ impl QuinnetClient {
                 config.addr_config.clone(),
                 config.cert_mode.clone(),
                 config.defaultables.send_channels_cfg.clone(),
+                config.defaultables.transport_cfg.clone(),
                 to_sync_client_recv,
             ),
             bytes_from_server_recv,
@@ -282,6 +288,7 @@ impl QuinnetClient {
                     endpoint_config: config.addr_config,
                     cert_mode: config.cert_mode,
                     recv_max_frame_size,
+                    transport_cfg: config.defaultables.transport_cfg,
                 },
                 to_sync_client_send,
                 bytes_from_server_send,

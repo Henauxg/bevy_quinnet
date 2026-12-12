@@ -6,7 +6,7 @@ use std::{
 
 use bevy::log::{error, info};
 use bytes::Bytes;
-use quinn::{crypto::rustls::QuicClientConfig, ClientConfig, Endpoint};
+use quinn::{crypto::rustls::QuicClientConfig, ClientConfig, Endpoint, TransportConfig};
 use quinn_proto::ConnectionStats;
 use rustls_platform_verifier::BuilderVerifierExt;
 use tokio::{
@@ -261,6 +261,7 @@ pub(crate) struct AsyncConnectionConfig {
     pub endpoint_config: ClientAddrConfiguration,
     pub cert_mode: CertificateVerificationMode,
     pub recv_max_frame_size: usize,
+    pub transport_cfg: Arc<TransportConfig>,
 }
 
 pub(crate) fn create_client_connection_async_channels() -> (
@@ -311,6 +312,7 @@ pub struct ClientConnection {
     addr_config: ClientAddrConfiguration,
     cert_mode: CertificateVerificationMode,
     channels_config: SendChannelsConfiguration,
+    transport_cfg: Arc<TransportConfig>,
 
     state: InternalConnectionState,
     send_channel_ids: ChannelsIdsPool,
@@ -323,6 +325,7 @@ impl ClientConnection {
         client_config: ClientAddrConfiguration,
         cert_mode: CertificateVerificationMode,
         channels_config: SendChannelsConfiguration,
+        transport_cfg: Arc<TransportConfig>,
         from_async_client_recv: mpsc::Receiver<ClientAsyncMessage>,
     ) -> Self {
         Self {
@@ -331,6 +334,7 @@ impl ClientConnection {
             addr_config: client_config,
             cert_mode,
             channels_config,
+            transport_cfg,
             state: InternalConnectionState::Connecting,
             send_channel_ids: ChannelsIdsPool::new(),
             from_async_client_recv,
@@ -484,6 +488,7 @@ impl ClientSideConnection {
                 endpoint_config: self.specific.addr_config.clone(),
                 cert_mode: self.specific.cert_mode.clone(),
                 recv_max_frame_size: self.recv_channels_cfg().max_frame_size,
+                transport_cfg: self.specific.transport_cfg.clone(),
             };
             self.specific.runtime.spawn(async move {
                 async_connection_task(
@@ -634,6 +639,7 @@ pub(crate) async fn async_connection_task(
         endpoint_config,
         cert_mode,
         recv_max_frame_size,
+        transport_cfg,
     }: AsyncConnectionConfig,
     to_sync_client_send: ClientAsyncMsgSend,
     bytes_from_server_send: PayloadSend,
@@ -646,8 +652,9 @@ pub(crate) async fn async_connection_task(
         local_id, endpoint_config.server_addr
     );
 
-    let client_cfg = configure_client(cert_mode, to_sync_client_send.clone())
+    let mut client_cfg = configure_client(cert_mode, to_sync_client_send.clone())
         .expect("Failed to configure client");
+    client_cfg.transport_config(transport_cfg);
 
     let mut endpoint = Endpoint::client(endpoint_config.local_bind_addr)
         .expect("Failed to create client endpoint");

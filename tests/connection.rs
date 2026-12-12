@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use bevy::{
     app::{App, ScheduleRunnerPlugin},
@@ -8,11 +8,13 @@ use bevy_quinnet::{
     client::{
         certificate::{
             CertInteractionEvent, CertVerificationStatus, CertVerifierAction,
-            CertVerifierBehaviour, KnownHosts, TrustOnFirstUseConfig,
+            CertVerifierBehaviour, CertificateVerificationMode, KnownHosts, TrustOnFirstUseConfig,
         },
-        QuinnetClient, QuinnetClientPlugin,
+        ClientConnectionConfiguration, ClientConnectionConfigurationDefaultables, QuinnetClient,
+        QuinnetClientPlugin,
     },
-    server::QuinnetServer,
+    quinn::{IdleTimeout, TransportConfig},
+    server::{QuinnetServer, ServerEndpointConfigurationDefaultables},
 };
 
 // https://github.com/rust-lang/rust/issues/46379
@@ -214,4 +216,72 @@ fn pending_handshake_does_not_block_other_clients() {
         .apply_cert_verifier_action(CertVerifierAction::TrustOnce)
         .unwrap();
     wait_for_client_connected(&mut pending_app, &mut server_app);
+}
+
+///////////////////////////////////////////////////////////
+///                                                     ///
+///                        Test                         ///
+///                                                     ///
+///////////////////////////////////////////////////////////
+
+#[test]
+fn server_transport_config() {
+    let mut server_app =
+        start_server_app_with_defaultables(ServerEndpointConfigurationDefaultables {
+            transport_cfg: short_idle_timeout(),
+            ..Default::default()
+        });
+    let port = server_listen_port(&server_app);
+    let mut client_app = start_simple_client_app(port);
+    wait_for_client_connected(&mut client_app, &mut server_app);
+
+    // Nothing is sent, so the connection times out.
+    wait_for_all_clients_disconnected(&mut server_app);
+}
+
+///////////////////////////////////////////////////////////
+///                                                     ///
+///                        Test                         ///
+///                                                     ///
+///////////////////////////////////////////////////////////
+
+#[test]
+fn client_transport_config() {
+    let mut server_app = start_simple_server_app();
+    let port = server_listen_port(&server_app);
+    let mut client_app = build_cert_client_app();
+    client_app
+        .world_mut()
+        .resource_mut::<QuinnetClient>()
+        .open_connection(ClientConnectionConfiguration {
+            addr_config: default_client_addr_configuration(port),
+            cert_mode: CertificateVerificationMode::SkipVerification,
+            defaultables: ClientConnectionConfigurationDefaultables {
+                transport_cfg: short_idle_timeout(),
+                ..Default::default()
+            },
+        })
+        .unwrap();
+    wait_for_client_connected(&mut client_app, &mut server_app);
+
+    // The server's keep-alives come every 4 s, too late to prevent the timeout.
+    poll_apps_until(
+        "client disconnected",
+        Some(&mut client_app),
+        Some(&mut server_app),
+        DEFAULT_TEST_TIMEOUT,
+        DEFAULT_POLL_INTERVAL,
+        |client, _| (!client?.world().resource::<QuinnetClient>().is_connected()).then_some(()),
+    );
+}
+
+/// No keep-alive, and a 500 ms idle timeout. With quinnet's defaults, an idle connection stays open.
+fn short_idle_timeout() -> Arc<TransportConfig> {
+    let mut transport_cfg = TransportConfig::default();
+    transport_cfg
+        .keep_alive_interval(None)
+        .max_idle_timeout(Some(
+            IdleTimeout::try_from(Duration::from_millis(500)).unwrap(),
+        ));
+    Arc::new(transport_cfg)
 }
