@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## Version 0.23.1 (2026-12-12)
 
 - Fixed: a client with a pending handshake no longer blocks other clients from connecting ([#54](https://github.com/Henauxg/bevy_quinnet/issues/54))
 - Fixed: an empty frame received on a reliable stream caused a panic, and an oversized one was ignored silently. Both now log an error and close the connection ([#56](https://github.com/Henauxg/bevy_quinnet/issues/56))
