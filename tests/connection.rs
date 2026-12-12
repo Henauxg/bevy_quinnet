@@ -14,7 +14,7 @@ use bevy_quinnet::{
         QuinnetClientPlugin,
     },
     quinn::{IdleTimeout, TransportConfig},
-    server::{QuinnetServer, ServerEndpointConfigurationDefaultables},
+    server::{AddressValidation, QuinnetServer, ServerEndpointConfigurationDefaultables},
 };
 
 // https://github.com/rust-lang/rust/issues/46379
@@ -284,4 +284,58 @@ fn short_idle_timeout() -> Arc<TransportConfig> {
             IdleTimeout::try_from(Duration::from_millis(500)).unwrap(),
         ));
     Arc::new(transport_cfg)
+}
+
+///////////////////////////////////////////////////////////
+///                                                     ///
+///                        Test                         ///
+///                                                     ///
+///////////////////////////////////////////////////////////
+
+#[test]
+fn max_connections() {
+    let mut server_app =
+        start_server_app_with_defaultables(ServerEndpointConfigurationDefaultables {
+            max_connections: Some(1),
+            ..Default::default()
+        });
+    let port = server_listen_port(&server_app);
+    let mut client_app_1 = start_simple_client_app(port);
+    wait_for_client_connected(&mut client_app_1, &mut server_app);
+
+    let mut client_app_2 = start_simple_client_app(port);
+    poll_apps_until(
+        "second client refused",
+        Some(&mut client_app_2),
+        Some(&mut server_app),
+        DEFAULT_TEST_TIMEOUT,
+        DEFAULT_POLL_INTERVAL,
+        |client, _| {
+            client?
+                .world()
+                .resource::<QuinnetClient>()
+                .is_disconnected()
+                .then_some(())
+        },
+    );
+    let server = server_app.world().resource::<QuinnetServer>();
+    assert_eq!(server.endpoint().clients().len(), 1);
+}
+
+///////////////////////////////////////////////////////////
+///                                                     ///
+///                        Test                         ///
+///                                                     ///
+///////////////////////////////////////////////////////////
+
+#[test]
+fn always_validate_addresses() {
+    let mut server_app =
+        start_server_app_with_defaultables(ServerEndpointConfigurationDefaultables {
+            address_validation: AddressValidation::Always,
+            ..Default::default()
+        });
+    let port = server_listen_port(&server_app);
+    let mut client_app = start_simple_client_app(port);
+    wait_for_client_connected(&mut client_app, &mut server_app);
 }

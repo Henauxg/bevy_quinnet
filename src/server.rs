@@ -211,6 +211,46 @@ pub struct ServerEndpointConfigurationDefaultables {
     /// Defaults to quinn's defaults, with a keep-alive every [DEFAULT_KEEP_ALIVE_INTERVAL_S].
     /// A custom config replaces this keep-alive: set `keep_alive_interval` to keep it.
     pub transport_cfg: Arc<TransportConfig>,
+    /// Maximum number of connections, including the ones still in their handshake. New clients above it are refused.
+    ///
+    /// Defaults to `None`: no limit.
+    pub max_connections: Option<usize>,
+    /// When new clients must prove their address before the handshake starts. Defaults to [AddressValidation::default].
+    pub address_validation: AddressValidation,
+}
+
+/// Default threshold of [AddressValidation::WhenBusy]
+pub const DEFAULT_ADDRESS_VALIDATION_PENDING_HANDSHAKES: usize = 64;
+
+/// When the server makes a new client prove that it can receive packets at its address, before starting the handshake.
+///
+/// The server sends a token, which the client must send back. The client does this automatically, and it costs one round trip.
+/// A sender with a fake address never receives the token, so it can't make the server spend memory on handshakes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AddressValidation {
+    /// Never validate addresses
+    Never,
+    /// Validate addresses while at least this many handshakes are pending
+    WhenBusy(usize),
+    /// Always validate addresses
+    Always,
+}
+
+impl Default for AddressValidation {
+    /// Returns [AddressValidation::WhenBusy] with [DEFAULT_ADDRESS_VALIDATION_PENDING_HANDSHAKES]
+    fn default() -> Self {
+        AddressValidation::WhenBusy(DEFAULT_ADDRESS_VALIDATION_PENDING_HANDSHAKES)
+    }
+}
+
+impl AddressValidation {
+    fn applies(&self, pending_handshakes: usize) -> bool {
+        match *self {
+            AddressValidation::Never => false,
+            AddressValidation::WhenBusy(threshold) => pending_handshakes >= threshold,
+            AddressValidation::Always => true,
+        }
+    }
 }
 
 impl Default for ServerEndpointConfigurationDefaultables {
@@ -222,6 +262,8 @@ impl Default for ServerEndpointConfigurationDefaultables {
             recv_channels_cfg: Default::default(),
             send_queue_max_bytes: DEFAULT_SEND_QUEUE_MAX_BYTES,
             transport_cfg: Arc::new(transport_cfg),
+            max_connections: None,
+            address_validation: AddressValidation::default(),
         }
     }
 }
@@ -231,6 +273,12 @@ impl Default for ServerEndpointConfigurationDefaultables {
 struct ConnectionsConfig {
     recv_channels_cfg: crate::shared::peer_connection::RecvChannelsConfiguration,
     send_queue_max_bytes: usize,
+}
+
+/// Settings deciding which incoming connections the endpoint accepts.
+struct AcceptConfig {
+    max_connections: Option<usize>,
+    address_validation: AddressValidation,
 }
 
 impl QuinnetServer {
@@ -298,12 +346,17 @@ impl QuinnetServer {
             recv_channels_cfg: config.defaultables.recv_channels_cfg.clone(),
             send_queue_max_bytes: config.defaultables.send_queue_max_bytes,
         };
+        let accept_cfg = AcceptConfig {
+            max_connections: config.defaultables.max_connections,
+            address_validation: config.defaultables.address_validation,
+        };
         self.runtime.spawn(async move {
             endpoint_task(
                 socket,
                 quinn_endpoint_config,
                 to_sync_endpoint_send.clone(),
                 endpoint_close_recv,
+                accept_cfg,
                 connections_cfg,
             )
             .await;
@@ -352,6 +405,7 @@ async fn endpoint_task(
     endpoint_config: ServerConfig,
     to_sync_endpoint_send: mpsc::Sender<ServerAsyncMessage>,
     mut endpoint_close_recv: broadcast::Receiver<()>,
+    accept_cfg: AcceptConfig,
     connections_cfg: ConnectionsConfig,
 ) {
     let endpoint = QuinnEndpoint::new(
@@ -375,6 +429,24 @@ async fn endpoint_task(
             incoming = endpoint.accept() => {
                 let Some(incoming) = incoming else {
                     break;
+                };
+                if accept_cfg
+                    .max_connections
+                    .is_some_and(|max| endpoint.open_connections() >= max)
+                {
+                    incoming.refuse();
+                    continue;
+                }
+                let incoming = if accept_cfg.address_validation.applies(connection_tasks.len())
+                    && !incoming.remote_address_validated()
+                {
+                    match incoming.retry() {
+                        Ok(()) => continue,
+                        // Only fails for an address that is already validated
+                        Err(err) => err.into_incoming(),
+                    }
+                } else {
+                    incoming
                 };
                 let to_sync_endpoint_send = to_sync_endpoint_send.clone();
                 let connections_cfg = connections_cfg.clone();
@@ -650,4 +722,17 @@ pub fn server_just_closed(
     let just_closed = *was_listening && closed;
     *was_listening = !closed;
     just_closed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn address_validation_applies() {
+        assert!(!AddressValidation::Never.applies(1_000));
+        assert!(AddressValidation::Always.applies(0));
+        assert!(!AddressValidation::WhenBusy(2).applies(1));
+        assert!(AddressValidation::WhenBusy(2).applies(2));
+    }
 }
