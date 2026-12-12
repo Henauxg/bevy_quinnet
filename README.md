@@ -147,7 +147,7 @@ fn handle_client_messages(
             match message {
                 // Match on your own message types ...
                 ClientMessage::Join { username} => {
-                    // Send a messsage to 1 client
+                    // Send a message to 1 client
                     endpoint.try_send_message(client_id, ServerMessage::InitClient {/*...*/});
                     /*...*/
                 }

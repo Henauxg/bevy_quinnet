@@ -277,9 +277,9 @@ impl Endpoint {
 
     /// Disconnect a specific client. Removes it from the server.
     ///
-    /// Disconnecting a client immediately prevents new messages from being sent on its connection and signal the underlying connection to closes all its background tasks. Before trully closing, the connection will wait for all buffered messages in all its opened channels to be properly sent according to their respective channel type.
+    /// Disconnecting a client immediately prevents new messages from being sent on its connection and signal the underlying connection to close all its background tasks. Before truly closing, the connection will wait for all buffered messages in all its opened channels to be properly sent according to their respective channel type.
     ///
-    /// This may fail if no client if found for client_id, or if the client is already disconnected.
+    /// This may fail if no client is found for client_id, or if the client is already disconnected.
     pub fn disconnect_client(&mut self, client_id: ClientId) -> Result<(), ServerDisconnectError> {
         self.internal_disconnect_client(client_id, CloseReason::LocalOrder)
     }
@@ -294,7 +294,7 @@ impl Endpoint {
         }
     }
 
-    /// Disconnects all connect clients
+    /// Disconnects all connected clients
     pub fn disconnect_all_clients(&mut self) {
         for (_, mut client_connection) in self.clients.drain() {
             let _ = client_connection.close(CloseReason::LocalOrder);
@@ -492,8 +492,8 @@ impl Endpoint {
 impl Endpoint {
     /// Attempts to receive a full payload sent by the specified client.
     ///
-    /// - Returns an [`Ok`] result containg [`Some`] if there is a message from the client in the message buffer
-    /// - Returns an [`Ok`] result containg [`None`] if there is no message from the client in the message buffer
+    /// - Returns an [`Ok`] result containing [`Some`] if there is a message from the client in the message buffer
+    /// - Returns an [`Ok`] result containing [`None`] if there is no message from the client in the message buffer
     /// - Can return an [`Err`] if:
     ///  - the client id is not valid
     ///  - the channel id is not valid

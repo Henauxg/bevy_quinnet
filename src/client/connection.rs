@@ -59,7 +59,7 @@ pub struct ConnectionEvent {
     pub id: ConnectionLocalId,
     /// If present, id of the client on the server.
     ///
-    /// Only available when the `shared-client-id` fetaure is enabled.
+    /// Only available when the `shared-client-id` feature is enabled.
     pub client_id: Option<ClientId>,
 }
 
@@ -505,9 +505,9 @@ impl ClientSideConnection {
         Ok(())
     }
 
-    /// Immediately prevents new messages from being sent on the connection and signal the connection to closes all its background tasks.
+    /// Immediately prevents new messages from being sent on the connection and signal the connection to close all its background tasks.
     ///
-    /// Before trully closing, the connection will wait for all buffered messages in all its opened channels to be properly sent according to their respective channel type.
+    /// Before truly closing, the connection will wait for all buffered messages in all its opened channels to be properly sent according to their respective channel type.
     #[inline(always)]
     pub fn disconnect(&mut self) -> Result<(), ClientConnectionCloseError> {
         self.internal_disconnect(CloseReason::LocalOrder)
@@ -516,14 +516,14 @@ impl ClientSideConnection {
     /// Same as [Self::disconnect] but will log the error instead of returning it
     pub fn try_disconnect(&mut self) {
         if let Err(err) = &self.disconnect() {
-            error!("Failed to properly close clonnection: {}", err);
+            error!("Failed to properly close connection: {}", err);
         }
     }
 
-    /// Logical "Disconnect", the underlying connection si already closed/lost.
+    /// Logical "Disconnect", the underlying connection is already closed/lost.
     pub(crate) fn try_disconnect_closed_connection(&mut self) {
         if let Err(err) = self.internal_disconnect(CloseReason::PeerClosed) {
-            error!("Failed to properly close clonnection: {}", err);
+            error!("Failed to properly close connection: {}", err);
         }
     }
 
@@ -608,8 +608,8 @@ impl ClientSideConnection {
 impl ClientSideConnection {
     /// Attempts to receive a full payload sent by the server.
     ///
-    /// - Returns an [`Ok`] result containg [`Some`] if there is a message from the server in the message buffer
-    /// - Returns an [`Ok`] result containg [`None`] if there is no message from the server in the message buffer
+    /// - Returns an [`Ok`] result containing [`Some`] if there is a message from the server in the message buffer
+    /// - Returns an [`Ok`] result containing [`None`] if there is no message from the server in the message buffer
     /// - Can return an [`Err`] if the connection is closed
     pub fn receive_payload<C: Into<ChannelId>>(
         &mut self,

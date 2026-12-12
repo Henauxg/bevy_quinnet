@@ -24,7 +24,7 @@ pub enum ChannelCloseError {
     InvalidChannelId(ChannelId),
 }
 
-/// Errro while creating a channel
+/// Error while creating a channel
 #[derive(thiserror::Error, Debug)]
 pub enum ChannelCreationError {
     /// The maximum number of simultaneously opened channels has been reached

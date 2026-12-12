@@ -84,7 +84,7 @@ impl Default for ClientConnectionConfigurationDefaultables {
     }
 }
 
-/// Possible errors occuring while a client is connecting to a server
+/// Possible errors occurring while a client is connecting to a server
 #[derive(thiserror::Error, Debug, Clone)]
 pub enum QuinnetConnectionError {
     /// A quic error occurred during the connection
@@ -314,9 +314,9 @@ impl QuinnetClient {
 
     /// Closes a specific connection. Removes it from the client.
     ///
-    /// Closing a connection immediately prevents new messages from being sent on the connection and signal it to closes all its background tasks. Before trully closing, the connection will wait for all buffered messages in all its opened channels to be properly sent according to their respective channel type.
+    /// Closing a connection immediately prevents new messages from being sent on the connection and signal it to close all its background tasks. Before truly closing, the connection will wait for all buffered messages in all its opened channels to be properly sent according to their respective channel type.
     ///
-    /// This may fail if no [ClientSideConnection] if found for `connection_id`, or if the connection is already closed.
+    /// This may fail if no [ClientSideConnection] is found for `connection_id`, or if the connection is already closed.
     pub fn close_connection(
         &mut self,
         connection_id: ConnectionLocalId,
@@ -468,7 +468,7 @@ pub fn clear_stale_received_payloads(mut client: ResMut<QuinnetClient>) {
 
 /// Quinnet Client's plugin
 ///
-/// It is possbile to add both this plugin and the [`crate::server::QuinnetServerPlugin`]
+/// It is possible to add both this plugin and the [`crate::server::QuinnetServerPlugin`]
 #[derive(Default)]
 pub struct QuinnetClientPlugin {
     /// In order to have more control and only do the strict necessary, which is registering systems and events in the Bevy schedule, `initialize_later` can be set to `true`. This will prevent the plugin from initializing the `Client` Resource.
