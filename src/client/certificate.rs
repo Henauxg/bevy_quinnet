@@ -142,7 +142,7 @@ pub enum CertVerificationStatus {
     TrustedCertificate,
 }
 
-/// Info onthe server's certificate.
+/// Info on the server's certificate.
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct CertVerificationInfo {
     /// Name of the server
@@ -195,7 +195,7 @@ pub type CertStore = HashMap<ServerName, CertificateFingerprint>;
 pub enum KnownHosts {
     /// Directly contains the server name to fingerprint mapping
     Store(CertStore),
-    /// Path of a file caontaing the server name to fingerprint mapping.
+    /// Path of a file containing the server name to fingerprint mapping.
     HostsFile(String),
 }
 

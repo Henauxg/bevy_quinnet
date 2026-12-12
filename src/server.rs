@@ -641,7 +641,7 @@ pub fn clear_stale_received_payloads(mut server: ResMut<QuinnetServer>) {
 
 /// Quinnet Server's plugin
 ///
-/// It is possbile to add both this plugin and the [`crate::client::QuinnetClientPlugin`]
+/// It is possible to add both this plugin and the [`crate::client::QuinnetClientPlugin`]
 #[derive(Default)]
 pub struct QuinnetServerPlugin {
     /// In order to have more control and only do the strict necessary, which is registering systems and events in the Bevy schedule, `initialize_later` can be set to `true`. This will prevent the plugin from initializing the `Server` Resource.

@@ -164,8 +164,8 @@ impl<S> PeerConnection<S> {
         Ok((channel_id, payload))
     }
 
-    /// Immediately prevents new messages from being sent on the channel and signal the channel to closes all its background tasks.
-    /// Before trully closing, the channel will wait for all buffered messages to be properly sent according to the channel type.
+    /// Immediately prevents new messages from being sent on the channel and signal the channel to close all its background tasks.
+    /// Before truly closing, the channel will wait for all buffered messages to be properly sent according to the channel type.
     /// Can fail if the [ChannelId] is unknown, or if the channel is already closed.
     pub(crate) fn internal_close_channel(
         &mut self,
@@ -227,7 +227,7 @@ impl<S> PeerConnection<S> {
         }
     }
 
-    /// Signal the connection to closes all its background tasks. Before trully closing, the connection will wait for all buffered messages in all its opened channels to be properly sent according to their respective channel type.
+    /// Signal the connection to close all its background tasks. Before truly closing, the connection will wait for all buffered messages in all its opened channels to be properly sent according to their respective channel type.
     pub(crate) fn close(&mut self, reason: CloseReason) -> Result<(), ConnectionAlreadyClosed> {
         match self.close_send.send(reason) {
             Ok(_) => Ok(()),
@@ -257,7 +257,7 @@ impl<S> PeerConnection<S> {
     pub(crate) fn try_close(&mut self, reason: CloseReason) {
         match &self.close(reason) {
             Ok(_) => (),
-            Err(err) => bevy::log::error!("Failed to properly close clonnection: {}", err),
+            Err(err) => bevy::log::error!("Failed to properly close connection: {}", err),
         }
     }
 
