@@ -311,7 +311,9 @@ impl TofuServerVerification {
                         err
                     )));
                 }
-                match block_on(cert_action_recv) {
+                // Waiting here would stall the other handshakes without `block_in_place`.
+                // It panics on a single-threaded runtime, but quinnet always creates a multi-threaded one.
+                match tokio::task::block_in_place(|| block_on(cert_action_recv)) {
                     Ok(action) => self.apply_verifier_immediate_action(&action, status, cert_info),
                     Err(err) => Err(rustls::Error::General(format!(
                         "Failed to receive CertVerifierAction from client: {}",

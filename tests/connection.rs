@@ -10,7 +10,7 @@ use bevy_quinnet::{
             CertInteractionEvent, CertVerificationStatus, CertVerifierAction,
             CertVerifierBehaviour, CertificateVerificationMode, KnownHosts, TrustOnFirstUseConfig,
         },
-        connection::ClientAddrConfiguration,
+        connection::{ClientAddrConfiguration, ConnectionState},
         ClientConnectionConfiguration, ClientConnectionConfigurationDefaultables, QuinnetClient,
         QuinnetClientPlugin,
     },
@@ -181,17 +181,7 @@ fn pending_handshake_does_not_block_other_clients() {
         QuinnetClientPlugin::default(),
     ));
     pending_app.update();
-    open_tofu_connection(
-        &mut pending_app,
-        port,
-        TrustOnFirstUseConfig {
-            known_hosts: KnownHosts::Store(HashMap::new()),
-            verifier_behaviour: HashMap::from([(
-                CertVerificationStatus::UnknownCertificate,
-                CertVerifierBehaviour::RequestClientAction,
-            )]),
-        },
-    );
+    open_tofu_connection(&mut pending_app, port, prompting_tofu_config());
     let prompt = poll_until(
         "certificate prompt",
         DEFAULT_TEST_TIMEOUT,
@@ -398,4 +388,77 @@ fn check_connection_fails(
                 .then_some(())
         },
     );
+}
+
+///////////////////////////////////////////////////////////
+///                                                     ///
+///                        Test                         ///
+///                                                     ///
+///////////////////////////////////////////////////////////
+
+#[test]
+fn pending_certificate_prompts_do_not_block_other_connections() {
+    let prompts_count = 4;
+    let mut server_app = start_simple_server_app();
+    let port = server_listen_port(&server_app);
+
+    let mut client_app = App::new();
+    client_app.add_plugins((
+        ScheduleRunnerPlugin::default(),
+        QuinnetClientPlugin::default(),
+    ));
+    client_app.update();
+    for _ in 0..prompts_count {
+        open_tofu_connection(&mut client_app, port, prompting_tofu_config());
+    }
+    // Declared after the app, so that the prompts are dropped first, which ends their handshakes.
+    let mut prompts = Vec::new();
+    poll_until(
+        "certificate prompts",
+        DEFAULT_TEST_TIMEOUT,
+        DEFAULT_POLL_INTERVAL,
+        || {
+            client_app.update();
+            prompts.extend(
+                client_app
+                    .world_mut()
+                    .resource_mut::<Messages<CertInteractionEvent>>()
+                    .drain(),
+            );
+            (prompts.len() == prompts_count).then_some(())
+        },
+    );
+
+    let connection_id = client_app
+        .world_mut()
+        .resource_mut::<QuinnetClient>()
+        .open_connection(ClientConnectionConfiguration {
+            addr_config: default_client_addr_configuration(port),
+            cert_mode: CertificateVerificationMode::SkipVerification,
+            defaultables: Default::default(),
+        })
+        .unwrap();
+    poll_apps_until(
+        "other connection",
+        Some(&mut client_app),
+        Some(&mut server_app),
+        DEFAULT_TEST_TIMEOUT,
+        DEFAULT_POLL_INTERVAL,
+        |client, _| {
+            let client = client?.world().resource::<QuinnetClient>();
+            (client.get_connection_by_id(connection_id)?.state() == ConnectionState::Connected)
+                .then_some(())
+        },
+    );
+}
+
+/// Asks the app what to do with an unknown certificate, and doesn't use a hosts file.
+fn prompting_tofu_config() -> TrustOnFirstUseConfig {
+    TrustOnFirstUseConfig {
+        known_hosts: KnownHosts::Store(HashMap::new()),
+        verifier_behaviour: HashMap::from([(
+            CertVerificationStatus::UnknownCertificate,
+            CertVerifierBehaviour::RequestClientAction,
+        )]),
+    }
 }
