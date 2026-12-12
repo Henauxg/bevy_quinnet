@@ -3,7 +3,7 @@ use std::collections::VecDeque;
 use bytes::Bytes;
 
 use crate::shared::{
-    channels::{ChannelId, MAX_CHANNEL_COUNT},
+    channels::{ChannelId, DEFAULT_MAX_RELIABLE_FRAME_LEN, MAX_CHANNEL_COUNT},
     error::RecvChannelError,
     peer_connection::PeerConnection,
 };
@@ -28,6 +28,10 @@ pub struct RecvChannelsConfiguration {
     ///
     /// Defaults to [DEFAULT_CLEAR_STALE_RECEIVED_PAYLOADS].
     pub clear_stale_received_payloads: bool,
+    /// Maximum size, in bytes, of a payload received on a reliable channel. A larger one closes the connection.
+    ///
+    /// Raise it together with the `max_frame_size` of the peer's channels. Defaults to [DEFAULT_MAX_RELIABLE_FRAME_LEN].
+    pub max_frame_size: usize,
 }
 impl Default for RecvChannelsConfiguration {
     fn default() -> Self {
@@ -36,6 +40,7 @@ impl Default for RecvChannelsConfiguration {
                 DEFAULT_MAX_BUFFERED_PAYLOADS_COUNT_PER_CHANNEL,
             max_receive_channels_count: DEFAULT_MAX_RECEIVE_CHANNEL_COUNT,
             clear_stale_received_payloads: DEFAULT_CLEAR_STALE_RECEIVED_PAYLOADS,
+            max_frame_size: DEFAULT_MAX_RELIABLE_FRAME_LEN,
         }
     }
 }

@@ -7,10 +7,7 @@ use tokio::sync::mpsc::{self};
 use tokio_util::codec::FramedRead;
 
 use crate::shared::channels::{
-    reliable::{
-        codec::{QuinnetProtocolCodecDecoder, QuinnetProtocolCodecError},
-        DEFAULT_MAX_RELIABLE_FRAME_LEN,
-    },
+    reliable::codec::{QuinnetProtocolCodecDecoder, QuinnetProtocolCodecError},
     ChannelId, CloseRecv, CHANNEL_ID_LEN, CLOSE_CODE_INVALID_FRAME,
 };
 
@@ -19,6 +16,7 @@ pub(crate) async fn reliable_channels_receiver_task<T: Display>(
     connection: quinn::Connection,
     mut close_recv: CloseRecv,
     bytes_incoming_send: mpsc::Sender<(ChannelId, Bytes)>,
+    max_frame_size: usize,
 ) {
     let close_recv_clone = close_recv.resubscribe();
     tokio::select! {
@@ -35,7 +33,8 @@ pub(crate) async fn reliable_channels_receiver_task<T: Display>(
                         connection_clone,
                         recv,
                         close_recv_clone,
-                        bytes_incoming_send_clone
+                        bytes_incoming_send_clone,
+                        max_frame_size,
                     ).await;
                 });
             }
@@ -50,11 +49,12 @@ async fn reliable_stream_receiver_task(
     recv: RecvStream,
     mut close_recv: CloseRecv,
     bytes_incoming_send: mpsc::Sender<(ChannelId, Bytes)>,
+    max_frame_size: usize,
 ) {
     tokio::select! {
         _ = close_recv.recv() => {}
         _ = async {
-            let mut frame_recv = FramedRead::new(recv, QuinnetProtocolCodecDecoder::new(DEFAULT_MAX_RELIABLE_FRAME_LEN));
+            let mut frame_recv = FramedRead::new(recv, QuinnetProtocolCodecDecoder::new(max_frame_size));
             while let Some(frame) = frame_recv.next().await {
                 match frame {
                     Ok(msg_bytes) => {

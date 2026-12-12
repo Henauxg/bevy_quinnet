@@ -11,3 +11,6 @@ pub mod client;
 pub mod server;
 /// Shared features between client & server
 pub mod shared;
+
+/// Re-exported so that [`quinn::TransportConfig`] and other quinn types can be used without depending on a matching `quinn` version.
+pub use quinn;

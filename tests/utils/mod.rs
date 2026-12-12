@@ -24,7 +24,7 @@ use bevy_quinnet::{
     },
     server::{
         self, certificate::CertificateRetrievalMode, EndpointAddrConfiguration, QuinnetServer,
-        QuinnetServerPlugin, ServerEndpointConfiguration,
+        QuinnetServerPlugin, ServerEndpointConfiguration, ServerEndpointConfigurationDefaultables,
     },
     shared::{
         channels::{ChannelConfig, ChannelId},
@@ -272,6 +272,32 @@ pub fn start_simple_server_app() -> App {
 pub fn start_server_app_with(plugin: QuinnetServerPlugin) -> App {
     let mut server_app = build_server_app_with(plugin);
     server_app.update();
+    server_app
+}
+
+pub fn start_server_app_with_defaultables(
+    defaultables: ServerEndpointConfigurationDefaultables,
+) -> App {
+    let mut server_app = App::new();
+    server_app
+        .add_plugins((
+            ScheduleRunnerPlugin::default(),
+            QuinnetServerPlugin::default(),
+        ))
+        .insert_resource(ServerTestData::default())
+        .add_systems(Update, handle_server_events);
+    server_app.update();
+    server_app
+        .world_mut()
+        .resource_mut::<QuinnetServer>()
+        .start_endpoint(ServerEndpointConfiguration {
+            addr_config: EndpointAddrConfiguration::from_ip(LOCAL_BIND_IP, 0),
+            cert_mode: CertificateRetrievalMode::GenerateSelfSigned {
+                server_hostname: SERVER_IP.to_string(),
+            },
+            defaultables,
+        })
+        .unwrap();
     server_app
 }
 

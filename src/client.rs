@@ -16,7 +16,7 @@ use tokio::{
 use crate::{
     client::connection::{create_client_connection_async_channels, ClientConnection},
     shared::{
-        channels::{ChannelAsyncMessage, SendChannelsConfiguration},
+        channels::{ChannelAsyncMessage, SendChannelsConfiguration, DEFAULT_SEND_QUEUE_MAX_BYTES},
         error::AsyncChannelError,
         AsyncRuntime, ClientId, InternalConnectionRef, QuinnetSyncPreUpdate,
     },
@@ -57,12 +57,26 @@ pub struct ClientConnectionConfiguration {
 }
 
 /// Every configuration fields of a client's connection to a server that can be defaulted
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Clone)]
 pub struct ClientConnectionConfigurationDefaultables {
     /// Configuration of the send channels opened on the connection
     pub send_channels_cfg: SendChannelsConfiguration,
     /// Configuration for the receive channels on the connection
     pub recv_channels_cfg: crate::shared::peer_connection::RecvChannelsConfiguration,
+    /// Maximum size, in bytes, of the payloads waiting to be sent on each channel of the connection.
+    ///
+    /// Sending a payload that would go over it fails with `FullQueue`. Defaults to [DEFAULT_SEND_QUEUE_MAX_BYTES].
+    pub send_queue_max_bytes: usize,
+}
+
+impl Default for ClientConnectionConfigurationDefaultables {
+    fn default() -> Self {
+        Self {
+            send_channels_cfg: Default::default(),
+            recv_channels_cfg: Default::default(),
+            send_queue_max_bytes: DEFAULT_SEND_QUEUE_MAX_BYTES,
+        }
+    }
 }
 
 /// Possible errors occuring while a client is connecting to a server
@@ -235,6 +249,7 @@ impl QuinnetClient {
             close_recv,
         ) = create_client_connection_async_channels();
 
+        let recv_max_frame_size = config.defaultables.recv_channels_cfg.max_frame_size;
         let mut connection = ClientSideConnection::new(
             ClientConnection::new(
                 local_id,
@@ -249,6 +264,7 @@ impl QuinnetClient {
             from_channels_recv,
             to_channels_send,
             config.defaultables.recv_channels_cfg,
+            config.defaultables.send_queue_max_bytes,
         );
 
         connection.open_configured_channels(config.defaultables.send_channels_cfg)?;
@@ -265,6 +281,7 @@ impl QuinnetClient {
                     local_id,
                     endpoint_config: config.addr_config,
                     cert_mode: config.cert_mode,
+                    recv_max_frame_size,
                 },
                 to_sync_client_send,
                 bytes_from_server_send,
