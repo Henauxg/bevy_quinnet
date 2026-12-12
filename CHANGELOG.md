@@ -4,6 +4,8 @@
 
 - Breaking: added `send_queue_max_bytes` to `ClientConnectionConfigurationDefaultables` and `ServerEndpointConfigurationDefaultables`. It sets the send queue limit of each channel, which was fixed to `DEFAULT_SEND_QUEUE_MAX_BYTES` (16 MiB)
 - Breaking: added `RecvChannelsConfiguration::max_frame_size`, the largest payload accepted on reliable channels, which was fixed to `DEFAULT_MAX_RELIABLE_FRAME_LEN` (8 MiB). Raise it to receive from channels with a larger `max_frame_size`
+- Breaking: added `transport_cfg: Arc<quinn::TransportConfig>` to `ClientConnectionConfigurationDefaultables` and `ServerEndpointConfigurationDefaultables`, to set quinn's transport settings such as the idle timeout and stream limits ([#55](https://github.com/Henauxg/bevy_quinnet/issues/55)). The server's default keeps the keep-alive every `DEFAULT_KEEP_ALIVE_INTERVAL_S`, which a custom config replaces
+- Breaking: removed `EndpointStartError::LockAcquisitionFailure`, which can no longer happen
 - Struct literals of these configurations need `..Default::default()` if they don't set the new fields
 - Re-export `quinn`, for its configuration types
 

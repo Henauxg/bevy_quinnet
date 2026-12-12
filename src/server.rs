@@ -6,7 +6,9 @@ use std::{
 
 use bevy::prelude::*;
 use bytes::Bytes;
-use quinn::{default_runtime, Endpoint as QuinnEndpoint, EndpointConfig, ServerConfig};
+use quinn::{
+    default_runtime, Endpoint as QuinnEndpoint, EndpointConfig, ServerConfig, TransportConfig,
+};
 use tokio::{
     runtime,
     sync::{
@@ -204,14 +206,22 @@ pub struct ServerEndpointConfigurationDefaultables {
     ///
     /// Sending a payload that would go over it fails with `FullQueue`. Defaults to [DEFAULT_SEND_QUEUE_MAX_BYTES].
     pub send_queue_max_bytes: usize,
+    /// quinn's transport settings for each connection: idle timeout, stream limits, flow control windows...
+    ///
+    /// Defaults to quinn's defaults, with a keep-alive every [DEFAULT_KEEP_ALIVE_INTERVAL_S].
+    /// A custom config replaces this keep-alive: set `keep_alive_interval` to keep it.
+    pub transport_cfg: Arc<TransportConfig>,
 }
 
 impl Default for ServerEndpointConfigurationDefaultables {
     fn default() -> Self {
+        let mut transport_cfg = TransportConfig::default();
+        transport_cfg.keep_alive_interval(Some(DEFAULT_KEEP_ALIVE_INTERVAL_S));
         Self {
             send_channels_cfg: Default::default(),
             recv_channels_cfg: Default::default(),
             send_queue_max_bytes: DEFAULT_SEND_QUEUE_MAX_BYTES,
+            transport_cfg: Arc::new(transport_cfg),
         }
     }
 }
@@ -273,9 +283,7 @@ impl QuinnetServer {
             server_cert.cert_chain.clone(),
             server_cert.priv_key.clone_key(),
         )?;
-        Arc::get_mut(&mut quinn_endpoint_config.transport)
-            .ok_or(EndpointStartError::LockAcquisitionFailure)?
-            .keep_alive_interval(Some(DEFAULT_KEEP_ALIVE_INTERVAL_S));
+        quinn_endpoint_config.transport_config(config.defaultables.transport_cfg.clone());
 
         let (to_sync_endpoint_send, from_async_endpoint_recv) =
             mpsc::channel::<ServerAsyncMessage>(DEFAULT_INTERNAL_MESSAGES_CHANNEL_SIZE);

@@ -68,9 +68,6 @@ pub struct EndpointAlreadyClosed;
 /// Error while starting an Endpoint
 #[derive(thiserror::Error, Debug)]
 pub enum EndpointStartError {
-    /// A lock acquisition failed
-    #[error("Lock acquisition failure")]
-    LockAcquisitionFailure,
     /// I/O Error
     #[error("I/O error")]
     IoError(#[from] std::io::Error),
