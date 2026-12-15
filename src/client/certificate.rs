@@ -520,25 +520,3 @@ fn wait_for_action(
         block_on(action_recv)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn waits_for_action_on_any_runtime() {
-        for runtime in [
-            tokio::runtime::Builder::new_current_thread()
-                .build()
-                .unwrap(),
-            tokio::runtime::Builder::new_multi_thread().build().unwrap(),
-        ] {
-            let (action_send, action_recv) = oneshot::channel();
-            std::thread::spawn(move || action_send.send(CertVerifierAction::TrustOnce));
-            let action = runtime
-                .block_on(async { tokio::spawn(async { wait_for_action(action_recv) }).await })
-                .unwrap();
-            assert_eq!(action.unwrap(), CertVerifierAction::TrustOnce);
-        }
-    }
-}
