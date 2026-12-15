@@ -12,7 +12,11 @@ use base64::Engine;
 use bevy::log::warn;
 use futures::executor::block_on;
 use rustls::pki_types::{CertificateDer, ServerName as RustlsServerName, UnixTime};
-use tokio::sync::{mpsc, oneshot};
+use tokio::{
+    runtime::{Handle, RuntimeFlavor},
+    sync::{mpsc, oneshot},
+    task::block_in_place,
+};
 
 use crate::shared::{certificate::CertificateFingerprint, error::AsyncChannelError};
 
@@ -311,9 +315,7 @@ impl TofuServerVerification {
                         err
                     )));
                 }
-                // Waiting here would stall the other handshakes without `block_in_place`.
-                // It panics on a single-threaded runtime, but quinnet always creates a multi-threaded one.
-                match tokio::task::block_in_place(|| block_on(cert_action_recv)) {
+                match wait_for_action(cert_action_recv) {
                     Ok(action) => self.apply_verifier_immediate_action(&action, status, cert_info),
                     Err(err) => Err(rustls::Error::General(format!(
                         "Failed to receive CertVerifierAction from client: {}",
@@ -500,6 +502,43 @@ pub(crate) fn load_known_hosts_store_from_config(
             } else {
                 load_known_hosts_from_file(file)
             }
+        }
+    }
+}
+
+/// Waits for the app's answer to a certificate prompt.
+fn wait_for_action(
+    action_recv: oneshot::Receiver<CertVerifierAction>,
+) -> Result<CertVerifierAction, oneshot::error::RecvError> {
+    let multi_threaded = Handle::try_current()
+        .is_ok_and(|handle| matches!(handle.runtime_flavor(), RuntimeFlavor::MultiThread));
+    if multi_threaded {
+        // The runtime moves this thread's other tasks elsewhere, so the other handshakes don't stall.
+        block_in_place(|| block_on(action_recv))
+    } else {
+        // `block_in_place` would panic here. Every connection on this runtime pauses until the answer.
+        block_on(action_recv)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn waits_for_action_on_any_runtime() {
+        for runtime in [
+            tokio::runtime::Builder::new_current_thread()
+                .build()
+                .unwrap(),
+            tokio::runtime::Builder::new_multi_thread().build().unwrap(),
+        ] {
+            let (action_send, action_recv) = oneshot::channel();
+            std::thread::spawn(move || action_send.send(CertVerifierAction::TrustOnce));
+            let action = runtime
+                .block_on(async { tokio::spawn(async { wait_for_action(action_recv) }).await })
+                .unwrap();
+            assert_eq!(action.unwrap(), CertVerifierAction::TrustOnce);
         }
     }
 }
