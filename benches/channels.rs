@@ -2,6 +2,9 @@
 //!
 //! Run with `just bench`. To compare with an earlier run, use `just bench --save-baseline before`
 //! on the earlier code, then `just bench --baseline before`.
+//!
+//! Changes under 5% count as noise. `game/chat_burst` varies more, because its 16 clients send at the same time.
+//! For steadier numbers, close other apps, keep the computer plugged in, and use a high-performance power plan.
 
 use std::{
     net::Ipv6Addr,
@@ -26,9 +29,7 @@ use bevy_quinnet::{
     },
 };
 use bytes::Bytes;
-use criterion::{
-    criterion_group, criterion_main, measurement::WallTime, BenchmarkGroup, Criterion, Throughput,
-};
+use criterion::{criterion_group, measurement::WallTime, BenchmarkGroup, Criterion, Throughput};
 
 const ORDERED: ChannelId = 0;
 const UNORDERED: ChannelId = 1;
@@ -324,7 +325,6 @@ fn bench(
 
 fn game(c: &mut Criterion) {
     let mut group = c.benchmark_group("game");
-    group.sample_size(10);
 
     let input = payload(32);
     let expected = Messages::reliable(60 * 5);
@@ -373,7 +373,6 @@ fn game(c: &mut Criterion) {
 
 fn channel_types(c: &mut Criterion) {
     let mut group = c.benchmark_group("channel_types");
-    group.sample_size(10);
 
     let tiny = payload(32);
     let expected = Messages::reliable(10_000);
@@ -405,7 +404,6 @@ fn channel_types(c: &mut Criterion) {
 
 fn sizes(c: &mut Criterion) {
     let mut group = c.benchmark_group("sizes");
-    group.sample_size(10);
 
     let medium = payload(4 * KIB);
     let expected = Messages::reliable(1_000);
@@ -449,5 +447,15 @@ fn sizes(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, game, channel_types, sizes);
-criterion_main!(benches);
+criterion_group! {
+    name = benches;
+    config = Criterion::default().sample_size(20).noise_threshold(0.05);
+    targets = game, channel_types, sizes
+}
+
+fn main() {
+    // With one async worker thread per core, quinnet's default, times vary by tens of percent between runs.
+    std::env::set_var("TOKIO_WORKER_THREADS", "2");
+    benches();
+    Criterion::default().configure_from_args().final_summary();
+}
