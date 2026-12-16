@@ -56,3 +56,10 @@ bevy = { version = "0.20.0", default-features = false, features = [
 	"bevy_log",
 	"serialize",
 ] }
+criterion = { version = "0.8", default-features = false, features = [
+	"cargo_bench_support",
+] }
+
+[[bench]]
+name = "channels"
+harness = false

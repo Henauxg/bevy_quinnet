@@ -27,6 +27,10 @@ check:
 format:
     cargo fmt --all
 
+# Run the benchmarks in benches/channels.rs. Arguments go to criterion, for example `--save-baseline before`.
+bench *args:
+    cargo bench -p bevy_quinnet --bench channels -- {{args}}
+
 # Open a command in a new terminal window (Linux/macOS)
 [unix]
 [private]
