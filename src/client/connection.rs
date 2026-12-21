@@ -801,34 +801,31 @@ fn configure_client(
     cert_mode: CertificateVerificationMode,
     to_sync_client: mpsc::Sender<ClientAsyncMessage>,
 ) -> Result<ClientConfig, Box<dyn Error>> {
+    // Without an explicit provider, rustls panics if the app's dependencies enable several and none is installed as default.
+    // Installing the default one is up to the app, not to a library.
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let config_builder = rustls::ClientConfig::builder_with_provider(provider.clone())
+        .with_protocol_versions(&[&rustls::version::TLS13])?;
+
     let mut crypto = match cert_mode {
-        CertificateVerificationMode::SkipVerification => rustls::ClientConfig::builder()
+        CertificateVerificationMode::SkipVerification => config_builder
             .dangerous()
-            .with_custom_certificate_verifier(SkipServerVerification::new())
+            .with_custom_certificate_verifier(SkipServerVerification::new(provider))
             .with_no_client_auth(),
-        CertificateVerificationMode::SignedByCertificateAuthority => {
-            // Using Quinn's helper `ClientConfig::with_platform_verifier` does not let us specify the CryptoProvider used,
-            // and relies on the per-process default one (https://docs.rs/rustls/latest/rustls/crypto/struct.CryptoProvider.html#using-the-per-process-default-cryptoprovider) which may not be set.
-            // As a library, we do not want to set it ourselves using `CryptoProvider::install_default`
-            rustls::ClientConfig::builder_with_provider(
-                rustls::crypto::ring::default_provider().into(),
-            )
-            .with_protocol_versions(&[&rustls::version::TLS13])
-            .unwrap()
-            // We use `rustls-platform-verifier::with_platform_verifier` directly instead (used internally by Quinn).
+        // Quinn's helper `ClientConfig::with_platform_verifier` does not let us specify the provider
+        CertificateVerificationMode::SignedByCertificateAuthority => config_builder
             .with_platform_verifier()?
-            .with_no_client_auth()
-        }
+            .with_no_client_auth(),
         CertificateVerificationMode::TrustOnFirstUse(config) => {
             let (store, store_file) = load_known_hosts_store_from_config(config.known_hosts)?;
-            rustls::ClientConfig::builder()
+            config_builder
                 .dangerous()
                 .with_custom_certificate_verifier(TofuServerVerification::new(
                     store,
                     config.verifier_behaviour,
                     to_sync_client,
                     store_file,
-                    Arc::new(rustls::crypto::ring::default_provider()),
+                    provider,
                 ))
                 .with_no_client_auth()
         }
