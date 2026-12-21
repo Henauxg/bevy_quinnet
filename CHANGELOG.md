@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## Version 0.24.0 (2026-12-22)
 
 - Breaking: added `send_queue_max_bytes` to `ClientConnectionConfigurationDefaultables` and `ServerEndpointConfigurationDefaultables`. It sets the send queue limit of each channel, which was fixed to `DEFAULT_SEND_QUEUE_MAX_BYTES` (16 MiB)
 - Breaking: added `RecvChannelsConfiguration::max_frame_size`, the largest payload accepted on reliable channels, which was fixed to `DEFAULT_MAX_RELIABLE_FRAME_LEN` (8 MiB). Raise it to receive from channels with a larger `max_frame_size`
