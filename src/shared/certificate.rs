@@ -19,7 +19,7 @@ impl CertificateFingerprint {
 
 impl From<&rustls::pki_types::CertificateDer<'_>> for CertificateFingerprint {
     fn from(cert: &rustls::pki_types::CertificateDer<'_>) -> CertificateFingerprint {
-        let hash = ring::digest::digest(&ring::digest::SHA256, cert);
+        let hash = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, cert);
         let fingerprint_bytes = hash.as_ref().try_into().unwrap();
         CertificateFingerprint(fingerprint_bytes)
     }

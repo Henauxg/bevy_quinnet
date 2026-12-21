@@ -20,15 +20,27 @@ all-features = true
 
 [dependencies]
 bevy = { version = "0.20.0", default-features = false, features = ["bevy_log"] }
-rustls = { version = "0.23", default-features = false, features = [] }
+rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs"] }
 rustls-pemfile = "2"
 rustls-platform-verifier = "0.7"
-ring = "0.17.7"
+aws-lc-rs = { version = "1.9", default-features = false, features = [
+	"aws-lc-sys",
+] }
 tokio = { version = "1.36.0", features = ["sync", "rt-multi-thread", "macros"] }
 tokio-util = { version = "0.7.4", features = ["codec"] }
-rcgen = "0.14"
-quinn = { version = "0.11.5", default-features = true }
-quinn-proto = "0.11.8"
+rcgen = { version = "0.14", default-features = false, features = [
+	"aws_lc_rs",
+	"pem",
+] }
+# The default features, with `rustls-aws-lc-rs` instead of `rustls-ring`
+quinn = { version = "0.11.5", default-features = false, features = [
+	"bloom",
+	"log",
+	"platform-verifier",
+	"runtime-tokio",
+	"rustls-aws-lc-rs",
+] }
+quinn-proto = { version = "0.11.8", default-features = false }
 futures = "0.3.24"
 bytes = "1.10.1"
 base64 = "0.22.1"

@@ -9,6 +9,8 @@
 - Breaking: added `max_connections` to `ServerEndpointConfigurationDefaultables`, to refuse new clients above a number of connections ([#55](https://github.com/Henauxg/bevy_quinnet/issues/55)). Defaults to no limit
 - Breaking: added `InvalidConfiguration`, `EndpointCreation` and `QuicConnectError` to `QuinnetConnectionError`. A client that can't start its connection, for example with an IPv4 local address and an IPv6 server address, now gets a `ConnectionFailedEvent`
 - Breaking: added `address_validation` to `ServerEndpointConfigurationDefaultables`. New clients must prove their address while 64 handshakes or more are pending (`AddressValidation::WhenBusy(64)`), so a flood from fake addresses can't make the server spend memory. This costs those clients one round trip
+- Switched the cryptography from `ring` to `aws-lc-rs`, which adds post-quantum key exchange. `rustls` deprecated its `ring` support
+- Fixed: a client using `SkipVerification` or `TrustOnFirstUse` panicked while connecting if another crate enabled a second crypto provider in `rustls`
 - Fixed: while a certificate prompt (`CertVerifierBehaviour::RequestClientAction`) was pending, the handshakes of the client's other connections that also needed a prompt froze
 - Struct literals of these configurations need `..Default::default()` if they don't set the new fields
 - Re-export `quinn`, for its configuration types
