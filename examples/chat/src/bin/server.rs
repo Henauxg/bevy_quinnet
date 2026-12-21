@@ -56,6 +56,8 @@ fn handle_client_messages(mut server: ResMut<QuinnetServer>, mut users: ResMut<U
                     // Tell the server endpoint to disconnect this user
                     endpoint.disconnect_client(client_id).unwrap();
                     handle_disconnect(endpoint, &mut users, client_id);
+                    // Reading more messages from a disconnected client is an error
+                    break;
                 }
                 ClientMessage::ChatMessage { message } => {
                     info!(
