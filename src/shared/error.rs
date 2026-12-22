@@ -2,7 +2,6 @@ use super::channels::ChannelId;
 
 /// Quinnet internal error in async<->sync communications
 #[derive(thiserror::Error, Debug)]
-#[non_exhaustive]
 pub enum AsyncChannelError {
     /// The data could not be sent on the channel because the channel is currently full and sending would require blocking
     #[error("The data could not be sent on the channel because the channel is currently full and sending would require blocking")]
@@ -46,7 +45,6 @@ pub enum ChannelConfigError {
 
 /// Error when sending data on a connection
 #[derive(thiserror::Error, Debug)]
-#[non_exhaustive]
 pub enum ConnectionSendError {
     /// A channel id is invalid
     #[error("Channel with id `{0}` is invalid")]

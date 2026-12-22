@@ -8,7 +8,6 @@ use crate::{
 
 /// Error while sending a message to deserialize on the server
 #[derive(thiserror::Error, Debug)]
-#[non_exhaustive]
 pub enum ServerMessageSendError {
     /// Failed serialization
     #[error("Failed serialization")]
@@ -23,7 +22,6 @@ pub enum ServerMessageSendError {
 
 /// Error while sending a message to deserialize on the server to a group of clients
 #[derive(thiserror::Error, Debug)]
-#[non_exhaustive]
 pub enum ServerGroupMessageSendError {
     /// Failed serialization
     #[error("Failed serialization")]

@@ -5,7 +5,6 @@ use crate::shared::{
 
 /// Error when sending data from the server
 #[derive(thiserror::Error, Debug)]
-#[non_exhaustive]
 pub enum ServerSendError {
     /// A client id is unknown
     #[error("Client with id `{0}` is unknown")]
@@ -17,7 +16,6 @@ pub enum ServerSendError {
 
 /// Error while sending a payload on the server
 #[derive(thiserror::Error, Debug)]
-#[non_exhaustive]
 pub enum ServerPayloadSendError {
     /// There is no default channel
     #[error("There is no default channel")]
@@ -34,7 +32,6 @@ pub struct ServerGroupSendError(pub Vec<(ClientId, ServerSendError)>);
 
 /// Error while sending a payload on the server to a group of clients
 #[derive(thiserror::Error, Debug)]
-#[non_exhaustive]
 pub enum ServerGroupPayloadSendError {
     /// There is no default channel
     #[error("There is no default channel")]

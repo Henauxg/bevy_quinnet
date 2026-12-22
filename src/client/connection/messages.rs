@@ -7,7 +7,6 @@ use crate::{
 
 /// Error when sending a message to be serialized from the client
 #[derive(thiserror::Error, Debug)]
-#[non_exhaustive]
 pub enum ClientMessageSendError {
     /// Failed serialization
     #[error("Failed serialization")]
