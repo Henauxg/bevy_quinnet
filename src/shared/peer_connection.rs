@@ -21,10 +21,7 @@ use crate::shared::{
     DEFAULT_KILL_MESSAGE_QUEUE_SIZE,
 };
 
-mod datagram_limit;
 mod recv_channels;
-
-pub(crate) use datagram_limit::DatagramLimit;
 
 pub use recv_channels::*;
 
@@ -109,6 +106,14 @@ pub struct PeerConnection<S> {
     send_queue_max_bytes: usize,
 }
 
+/// Implemented by the client and server specific parts of a [`PeerConnection`], which hold the quinn connection.
+pub(crate) trait DatagramLimit {
+    /// See [`quinn::Connection::max_datagram_size`]. [`None`] if the connection is not established.
+    fn quinn_max_datagram_size(&self) -> Option<usize>;
+}
+
+// Apps only use the client and server connections, so they don't need the trait
+#[allow(private_bounds)]
 impl<S: DatagramLimit> PeerConnection<S> {
     /// Largest payload that can be sent on an unreliable channel, in bytes.
     ///
