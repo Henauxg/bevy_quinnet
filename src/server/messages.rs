@@ -8,6 +8,7 @@ use crate::{
 
 /// Error while sending a message to deserialize on the server
 #[derive(thiserror::Error, Debug)]
+#[non_exhaustive]
 pub enum ServerMessageSendError {
     /// Failed serialization
     #[error("Failed serialization")]
@@ -16,12 +17,13 @@ pub enum ServerMessageSendError {
     #[error("There is no default channel")]
     NoDefaultChannel,
     /// Error when sending data
-    #[error("Error when sending data")]
+    #[error("Error when sending data: {0}")]
     SendError(#[from] ServerSendError),
 }
 
 /// Error while sending a message to deserialize on the server to a group of clients
 #[derive(thiserror::Error, Debug)]
+#[non_exhaustive]
 pub enum ServerGroupMessageSendError {
     /// Failed serialization
     #[error("Failed serialization")]
@@ -30,7 +32,7 @@ pub enum ServerGroupMessageSendError {
     #[error("There is no default channel")]
     NoDefaultChannel,
     /// Error while sending data to a group of clients
-    #[error("Error while sending data to a group of clients")]
+    #[error("Error while sending data to a group of clients: {0}")]
     GroupSendError(#[from] ServerGroupSendError),
 }
 

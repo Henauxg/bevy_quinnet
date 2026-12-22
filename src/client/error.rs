@@ -6,17 +6,19 @@ use super::connection::ConnectionLocalId;
 
 /// Error when sending data from the client
 #[derive(thiserror::Error, Debug)]
+#[non_exhaustive]
 pub enum ClientSendError {
     /// A connection is closed
     #[error("Connection is 'disconnected'")]
     ConnectionClosed,
     /// Error when sending data on the connection
-    #[error("Error when sending data on the connection")]
+    #[error("Error when sending data on the connection: {0}")]
     ConnectionSendError(#[from] ConnectionSendError),
 }
 
 /// Error when sending a payload from the client
 #[derive(thiserror::Error, Debug)]
+#[non_exhaustive]
 pub enum ClientPayloadSendError {
     /// There is no default channel
     #[error("There is no default channel")]
@@ -26,7 +28,7 @@ pub enum ClientPayloadSendError {
     // #[error("Error when sending data on the connection")]
     // ConnectionSendError(#[from] ConnectionSendError),
     /// Error when sending
-    #[error("Error when sending")]
+    #[error("Error when sending: {0}")]
     SendError(#[from] ClientSendError),
 }
 

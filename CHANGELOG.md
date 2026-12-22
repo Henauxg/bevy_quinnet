@@ -3,6 +3,10 @@
 ## Unreleased
 
 - Added `AsyncRuntime::with_worker_threads`, to choose the number of threads of the async runtime. Insert the resource before adding the plugins
+- Breaking: added `ConnectionSendError::PayloadTooLarge`, returned when sending a payload that is over the channel's limit. On a reliable channel, such a payload closed the connection. On an unreliable channel, it was only logged
+- Breaking: the send error enums are now `#[non_exhaustive]`
+- Fixed: `max_datagram_size()` was 1 byte larger than the largest payload an unreliable channel can send. It is now updated about every 100 ms
+- Send errors now include their cause when displayed
 
 ## Version 0.24.0 (2026-12-22)
 

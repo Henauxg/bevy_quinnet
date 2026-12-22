@@ -7,6 +7,7 @@ use crate::{
 
 /// Error when sending a message to be serialized from the client
 #[derive(thiserror::Error, Debug)]
+#[non_exhaustive]
 pub enum ClientMessageSendError {
     /// Failed serialization
     #[error("Failed serialization")]
@@ -15,7 +16,7 @@ pub enum ClientMessageSendError {
     #[error("There is no default channel")]
     NoDefaultChannel,
     /// Error when sending data
-    #[error("Error when sending data")]
+    #[error("Error when sending data: {0}")]
     SendError(#[from] ClientSendError),
 }
 

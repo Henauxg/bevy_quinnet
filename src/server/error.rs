@@ -5,39 +5,42 @@ use crate::shared::{
 
 /// Error when sending data from the server
 #[derive(thiserror::Error, Debug)]
+#[non_exhaustive]
 pub enum ServerSendError {
     /// A client id is unknown
     #[error("Client with id `{0}` is unknown")]
     UnknownClient(ClientId),
     /// Error when sending data on the connection
-    #[error("Error when sending data on the connection")]
+    #[error("Error when sending data on the connection: {0}")]
     ConnectionSendError(#[from] ConnectionSendError),
 }
 
 /// Error while sending a payload on the server
 #[derive(thiserror::Error, Debug)]
+#[non_exhaustive]
 pub enum ServerPayloadSendError {
     /// There is no default channel
     #[error("There is no default channel")]
     NoDefaultChannel,
     /// Error when sending data
-    #[error("Error when sending data")]
+    #[error("Error when sending data: {0}")]
     SendError(#[from] ServerSendError),
 }
 
 /// Error while sending data on the server to a group of clients
 #[derive(thiserror::Error, Debug)]
-#[error("Error while sending to multiple recipients")]
+#[error("Error while sending to multiple recipients: {0:?}")]
 pub struct ServerGroupSendError(pub Vec<(ClientId, ServerSendError)>);
 
 /// Error while sending a payload on the server to a group of clients
 #[derive(thiserror::Error, Debug)]
+#[non_exhaustive]
 pub enum ServerGroupPayloadSendError {
     /// There is no default channel
     #[error("There is no default channel")]
     NoDefaultChannel,
     /// Error while sending data to a group of clients
-    #[error("Error while sending data to a group of clients")]
+    #[error("Error while sending data to a group of clients: {0}")]
     GroupSendError(#[from] ServerGroupSendError),
 }
 

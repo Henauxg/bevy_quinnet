@@ -1,4 +1,7 @@
-use std::collections::BTreeSet;
+use std::{
+    collections::BTreeSet,
+    time::{Duration, Instant},
+};
 
 use bytes::Bytes;
 use tokio::sync::mpsc::{
@@ -9,7 +12,7 @@ use tokio::sync::mpsc::{
 use crate::shared::{
     channels::{
         send_queue::send_queue, Channel, ChannelAsyncMessage, ChannelConfig, ChannelId,
-        ChannelSyncMessage, CloseReason, CloseSend,
+        ChannelSyncMessage, CloseReason, CloseSend, CHANNEL_ID_LEN,
     },
     error::{
         AsyncChannelError, ChannelCloseError, ChannelCreationError, ConnectionAlreadyClosed,
@@ -82,6 +85,9 @@ impl ChannelsIdsPool {
     }
 }
 
+/// Reading the datagram size limit locks the quinn connection. Doing it every frame slows down the network tasks.
+const MAX_DATAGRAM_SIZE_UPDATE_INTERVAL: Duration = Duration::from_millis(100);
+
 /// A connection to a peer, containing multiple channels for sending data, as well as buffers for received data.
 pub struct PeerConnection<S> {
     pub(crate) specific: S,
@@ -101,6 +107,8 @@ pub struct PeerConnection<S> {
     /// Parameters for the connection
     recv_channels_cfg: RecvChannelsConfiguration,
     send_queue_max_bytes: usize,
+    max_datagram_size: Option<usize>,
+    max_datagram_size_updated_at: Option<Instant>,
 }
 
 impl<S> PeerConnection<S> {
@@ -117,6 +125,8 @@ impl<S> PeerConnection<S> {
             recv_channels_payloads: Vec::new(),
             recv_channels_cfg,
             send_queue_max_bytes,
+            max_datagram_size: None,
+            max_datagram_size_updated_at: None,
 
             specific,
             send_channels: Vec::new(),
@@ -141,6 +151,14 @@ impl<S> PeerConnection<S> {
         match self.send_channels.get(channel_id as usize) {
             Some(Some(channel)) => {
                 let len = payload.len();
+                let max = match channel.config() {
+                    ChannelConfig::OrderedReliable { max_frame_size }
+                    | ChannelConfig::UnorderedReliable { max_frame_size } => Some(*max_frame_size),
+                    ChannelConfig::Unreliable => self.max_datagram_size,
+                };
+                if let Some(max) = max.filter(|max| len > *max) {
+                    return Err(ConnectionSendError::PayloadTooLarge { len, max });
+                }
                 channel.send_payload(payload)?;
                 self.stats.sent(len);
                 Ok(())
@@ -148,6 +166,31 @@ impl<S> PeerConnection<S> {
             Some(None) => Err(ConnectionSendError::ChannelClosed),
             None => Err(ConnectionSendError::InvalidChannelId(channel_id)),
         }
+    }
+
+    /// Largest payload that can be sent on an unreliable channel, in bytes.
+    ///
+    /// It may change during the connection. It is updated about every 100 ms, in [`QuinnetSyncPreUpdate`](crate::shared::QuinnetSyncPreUpdate). [`None`] if the connection is not established or if the peer doesn't support datagrams.
+    #[inline(always)]
+    pub fn max_datagram_size(&self) -> Option<usize> {
+        self.max_datagram_size
+    }
+
+    /// Updates the limit with `read_quinn_limit`, if it was not done recently.
+    pub(crate) fn update_max_datagram_size_with(
+        &mut self,
+        read_quinn_limit: impl FnOnce(&S) -> Option<usize>,
+    ) {
+        let now = Instant::now();
+        if self
+            .max_datagram_size_updated_at
+            .is_some_and(|updated_at| now - updated_at < MAX_DATAGRAM_SIZE_UPDATE_INTERVAL)
+        {
+            return;
+        }
+        self.max_datagram_size_updated_at = Some(now);
+        self.max_datagram_size =
+            read_quinn_limit(&self.specific).map(|size| size.saturating_sub(CHANNEL_ID_LEN));
     }
 
     /// This method can be used to dequeue a received payload from the internal buffer of received bytes from the peer.
@@ -208,7 +251,12 @@ impl<S> PeerConnection<S> {
                 bytes_to_channel_recv,
                 channel_close_recv,
             }) {
-            Ok(_) => Ok(Channel::new(id, bytes_to_channel_send, channel_close_send)),
+            Ok(_) => Ok(Channel::new(
+                id,
+                config,
+                bytes_to_channel_send,
+                channel_close_send,
+            )),
             Err(err) => match err {
                 TrySendError::Full(_) => Err(AsyncChannelError::FullQueue),
                 TrySendError::Closed(_) => Err(AsyncChannelError::InternalChannelClosed),
@@ -276,6 +324,8 @@ impl<S> PeerConnection<S> {
         self.bytes_from_peer_recv = bytes_from_peer_recv;
         self.send_channels = Vec::with_capacity(send_channels_capacity);
         self.stats_mut().reset();
+        self.max_datagram_size = None;
+        self.max_datagram_size_updated_at = None;
 
         self.recv_channels_payloads.clear();
     }

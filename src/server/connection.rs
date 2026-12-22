@@ -28,10 +28,8 @@ impl ServerConnection {
 }
 
 impl ServerSideConnection {
-    /// See [quinn::Connection::max_datagram_size]
-    #[inline(always)]
-    pub fn max_datagram_size(&self) -> Option<usize> {
-        self.specific.connection_handle.max_datagram_size()
+    pub(crate) fn update_max_datagram_size(&mut self) {
+        self.update_max_datagram_size_with(|server| server.connection_handle.max_datagram_size());
     }
 
     /// Returns statistics about a client connection

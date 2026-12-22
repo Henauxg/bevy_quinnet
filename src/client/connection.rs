@@ -566,11 +566,12 @@ impl ClientSideConnection {
         }
     }
 
-    /// See [quinn::Connection::max_datagram_size]
-    pub fn max_datagram_size(&self) -> Option<usize> {
-        match &self.internal_state() {
-            InternalConnectionState::Connected(connection, _) => connection.max_datagram_size(),
-            _ => None,
+    pub(crate) fn update_max_datagram_size(&mut self) {
+        if self.state() == ConnectionState::Connected {
+            self.update_max_datagram_size_with(|client| match &client.state {
+                InternalConnectionState::Connected(connection, _) => connection.max_datagram_size(),
+                _ => None,
+            });
         }
     }
 

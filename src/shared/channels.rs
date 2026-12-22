@@ -59,7 +59,9 @@ pub enum ChannelConfig {
     },
     /// Channel which transmits messages as unreliable and unordered datagrams (may be lost or delivered out of order).
     ///
-    /// The maximum allowed size of a datagram may change over the lifetime of a connection according to variation in the path MTU estimate. This is guaranteed to be a little over a kilobyte at minimum.
+    /// Each payload must fit in one packet. The limit, [`PeerConnection::max_datagram_size`](crate::shared::peer_connection::PeerConnection::max_datagram_size), is a little over a kilobyte and may change during the connection. Sending a larger payload fails with [`ConnectionSendError::PayloadTooLarge`](crate::shared::error::ConnectionSendError::PayloadTooLarge).
+    ///
+    /// Split larger data into payloads that are useful on their own, for example a few entities each. If it can't be split, send it on an [`UnorderedReliable`](ChannelConfig::UnorderedReliable) channel.
     Unreliable,
 }
 
@@ -107,6 +109,7 @@ pub(crate) enum ChannelSyncMessage {
 #[derive(Debug)]
 pub(crate) struct Channel {
     id: ChannelId,
+    config: ChannelConfig,
     sender: SendQueueSender,
     close_sender: mpsc::Sender<()>,
 }
@@ -114,11 +117,13 @@ pub(crate) struct Channel {
 impl Channel {
     pub(crate) fn new(
         id: ChannelId,
+        config: ChannelConfig,
         sender: SendQueueSender,
         close_sender: mpsc::Sender<()>,
     ) -> Self {
         Self {
             id,
+            config,
             sender,
             close_sender,
         }
@@ -126,6 +131,10 @@ impl Channel {
 
     pub fn id(&self) -> ChannelId {
         self.id
+    }
+
+    pub(crate) fn config(&self) -> &ChannelConfig {
+        &self.config
     }
 
     pub(crate) fn send_payload(&self, payload: Bytes) -> Result<(), AsyncChannelError> {

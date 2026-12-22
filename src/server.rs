@@ -600,6 +600,7 @@ pub fn handle_server_events(
                 }
             }
         }
+        connection.update_max_datagram_size();
     }
 
     for client_id in lost_clients.drain() {

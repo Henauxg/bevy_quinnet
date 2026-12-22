@@ -2,6 +2,7 @@ use super::channels::ChannelId;
 
 /// Quinnet internal error in async<->sync communications
 #[derive(thiserror::Error, Debug)]
+#[non_exhaustive]
 pub enum AsyncChannelError {
     /// The data could not be sent on the channel because the channel is currently full and sending would require blocking
     #[error("The data could not be sent on the channel because the channel is currently full and sending would require blocking")]
@@ -43,8 +44,9 @@ pub enum ChannelConfigError {
     MaxChannelsCountReached,
 }
 
-/// Error when sending data from the server
+/// Error when sending data on a connection
 #[derive(thiserror::Error, Debug)]
+#[non_exhaustive]
 pub enum ConnectionSendError {
     /// A channel id is invalid
     #[error("Channel with id `{0}` is invalid")]
@@ -52,8 +54,18 @@ pub enum ConnectionSendError {
     /// A channel is closed
     #[error("Channel is closed")]
     ChannelClosed,
+    /// The payload is larger than what the channel can send. It was not sent
+    ///
+    /// The limit is the channel's `max_frame_size` on reliable channels, and [`PeerConnection::max_datagram_size`](crate::shared::peer_connection::PeerConnection::max_datagram_size) on unreliable channels.
+    #[error("Payload of {len} bytes is over the channel's limit of {max} bytes")]
+    PayloadTooLarge {
+        /// Size of the payload, in bytes
+        len: usize,
+        /// Largest payload that the channel can send, in bytes
+        max: usize,
+    },
     /// Quinnet async channel error
-    #[error("Quinnet async channel error")]
+    #[error("Quinnet async channel error: {0}")]
     ChannelSendError(#[from] AsyncChannelError),
 }
 
