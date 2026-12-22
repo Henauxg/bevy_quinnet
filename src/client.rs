@@ -137,16 +137,12 @@ pub struct QuinnetClient {
 
 impl FromWorld for QuinnetClient {
     fn from_world(world: &mut World) -> Self {
-        if world.get_resource::<AsyncRuntime>().is_none() {
-            let async_runtime = tokio::runtime::Builder::new_multi_thread()
-                .enable_all()
-                .build()
-                .unwrap();
-            world.insert_resource(AsyncRuntime(async_runtime));
-        };
-
-        let runtime = world.resource::<AsyncRuntime>();
-        QuinnetClient::new(runtime.handle().clone())
+        QuinnetClient::new(
+            world
+                .get_resource_or_init::<AsyncRuntime>()
+                .handle()
+                .clone(),
+        )
     }
 }
 
