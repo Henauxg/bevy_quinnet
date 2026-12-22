@@ -30,6 +30,7 @@ use crate::{
             ChannelAsyncMessage, ChannelId, ChannelSyncMessage, SendChannelsConfiguration,
             DEFAULT_SEND_QUEUE_MAX_BYTES,
         },
+        crypto_provider,
         peer_connection::PeerConnection,
         AsyncRuntime, ClientId, QuinnetSyncPreUpdate, DEFAULT_INTERNAL_MESSAGES_CHANNEL_SIZE,
         DEFAULT_KEEP_ALIVE_INTERVAL_S, DEFAULT_KILL_MESSAGE_QUEUE_SIZE, DEFAULT_MESSAGE_QUEUE_SIZE,
@@ -330,6 +331,7 @@ impl QuinnetServer {
         let mut quinn_endpoint_config = ServerConfig::with_single_cert(
             server_cert.cert_chain.clone(),
             server_cert.priv_key.clone_key(),
+            crypto_provider(),
         )?;
         quinn_endpoint_config.transport_config(config.defaultables.transport_cfg.clone());
 
