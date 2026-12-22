@@ -28,12 +28,12 @@ use crate::shared::{
     channels::{
         tasks::{spawn_recv_channels_tasks, spawn_send_channels_tasks_spawner},
         ChannelAsyncMessage, ChannelConfig, ChannelId, ChannelSyncMessage, CloseReason, CloseRecv,
-        CloseSend, SendChannelsConfiguration, CHANNEL_ID_LEN,
+        CloseSend, SendChannelsConfiguration,
     },
     error::{AsyncChannelError, ChannelCloseError, ChannelCreationError},
     peer_connection::{
         ChannelAsyncMsgRecv, ChannelAsyncMsgSend, ChannelSyncMsgRecv, ChannelSyncMsgSend,
-        ChannelsIdsPool, PayloadRecv, PayloadSend, PeerConnection,
+        ChannelsIdsPool, DatagramLimit, PayloadRecv, PayloadSend, PeerConnection,
     },
     ClientId, InternalConnectionRef, DEFAULT_INTERNAL_MESSAGES_CHANNEL_SIZE,
     DEFAULT_KILL_MESSAGE_QUEUE_SIZE, DEFAULT_MESSAGE_QUEUE_SIZE,
@@ -341,12 +341,10 @@ impl ClientConnection {
         }
     }
 }
-impl ClientConnection {
-    fn max_datagram_size(&self) -> Option<usize> {
+impl DatagramLimit for ClientConnection {
+    fn quinn_max_datagram_size(&self) -> Option<usize> {
         match &self.state {
-            InternalConnectionState::Connected(connection, _) => connection
-                .max_datagram_size()
-                .map(|size| size.saturating_sub(CHANNEL_ID_LEN)),
+            InternalConnectionState::Connected(connection, _) => connection.max_datagram_size(),
             _ => None,
         }
     }
@@ -367,11 +365,7 @@ impl ClientSideConnection {
         let channel_id = channel_id.into();
         match &self.specific.state {
             InternalConnectionState::Disconnected => Err(ClientSendError::ConnectionClosed),
-            _ => Ok(self.internal_send_payload(
-                channel_id,
-                payload.into(),
-                ClientConnection::max_datagram_size,
-            )?),
+            _ => Ok(self.internal_send_payload(channel_id, payload.into())?),
         }
     }
 
@@ -579,13 +573,6 @@ impl ClientSideConnection {
             InternalConnectionState::Connected(connection, _) => Some(connection.stats()),
             _ => None,
         }
-    }
-
-    /// Largest payload that can be sent on an unreliable channel, in bytes.
-    ///
-    /// It may change during the connection. [`None`] if the connection is not established, or if the server doesn't support datagrams.
-    pub fn max_datagram_size(&self) -> Option<usize> {
-        self.specific.max_datagram_size()
     }
 
     /// Set the default channel

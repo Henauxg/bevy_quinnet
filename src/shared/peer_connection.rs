@@ -12,7 +12,7 @@ use tokio::sync::mpsc::{
 use crate::shared::{
     channels::{
         send_queue::send_queue, Channel, ChannelAsyncMessage, ChannelConfig, ChannelId,
-        ChannelSyncMessage, CloseReason, CloseSend,
+        ChannelSyncMessage, CloseReason, CloseSend, CHANNEL_ID_LEN,
     },
     error::{
         AsyncChannelError, ChannelCloseError, ChannelCreationError, ConnectionAlreadyClosed,
@@ -21,7 +21,10 @@ use crate::shared::{
     DEFAULT_KILL_MESSAGE_QUEUE_SIZE,
 };
 
+mod datagram_limit;
 mod recv_channels;
+
+pub(crate) use datagram_limit::DatagramLimit;
 
 pub use recv_channels::*;
 
@@ -106,6 +109,44 @@ pub struct PeerConnection<S> {
     send_queue_max_bytes: usize,
 }
 
+impl<S: DatagramLimit> PeerConnection<S> {
+    /// Largest payload that can be sent on an unreliable channel, in bytes.
+    ///
+    /// It may change during the connection. [`None`] if the connection is not established, or if the peer doesn't support datagrams.
+    pub fn max_datagram_size(&self) -> Option<usize> {
+        self.specific
+            .quinn_max_datagram_size()
+            .map(|size| size.saturating_sub(CHANNEL_ID_LEN))
+    }
+
+    pub(crate) fn internal_send_payload(
+        &mut self,
+        channel_id: ChannelId,
+        payload: Bytes,
+    ) -> Result<(), ConnectionSendError> {
+        match self.send_channels.get(channel_id as usize) {
+            Some(Some(channel)) => {
+                let len = payload.len();
+                let max = match channel.config() {
+                    ChannelConfig::OrderedReliable { max_frame_size }
+                    | ChannelConfig::UnorderedReliable { max_frame_size } => Some(*max_frame_size),
+                    ChannelConfig::Unreliable => {
+                        channel.datagram_limit_for(len, || self.max_datagram_size())
+                    }
+                };
+                if let Some(max) = max.filter(|max| len > *max) {
+                    return Err(ConnectionSendError::PayloadTooLarge { len, max });
+                }
+                channel.send_payload(payload)?;
+                self.stats.sent(len);
+                Ok(())
+            }
+            Some(None) => Err(ConnectionSendError::ChannelClosed),
+            None => Err(ConnectionSendError::InvalidChannelId(channel_id)),
+        }
+    }
+}
+
 impl<S> PeerConnection<S> {
     pub(crate) fn new(
         specific: S,
@@ -134,35 +175,6 @@ impl<S> PeerConnection<S> {
     #[cfg(feature = "client")]
     pub(crate) fn recv_channels_cfg(&self) -> &RecvChannelsConfiguration {
         &self.recv_channels_cfg
-    }
-
-    /// `max_datagram_size` is only called for unreliable payloads that are larger than the last known limit.
-    pub(crate) fn internal_send_payload(
-        &mut self,
-        channel_id: ChannelId,
-        payload: Bytes,
-        max_datagram_size: impl FnOnce(&S) -> Option<usize>,
-    ) -> Result<(), ConnectionSendError> {
-        match self.send_channels.get(channel_id as usize) {
-            Some(Some(channel)) => {
-                let len = payload.len();
-                let max = match channel.config() {
-                    ChannelConfig::OrderedReliable { max_frame_size }
-                    | ChannelConfig::UnorderedReliable { max_frame_size } => Some(*max_frame_size),
-                    ChannelConfig::Unreliable => {
-                        channel.datagram_limit_for(len, || max_datagram_size(&self.specific))
-                    }
-                };
-                if let Some(max) = max.filter(|max| len > *max) {
-                    return Err(ConnectionSendError::PayloadTooLarge { len, max });
-                }
-                channel.send_payload(payload)?;
-                self.stats.sent(len);
-                Ok(())
-            }
-            Some(None) => Err(ConnectionSendError::ChannelClosed),
-            None => Err(ConnectionSendError::InvalidChannelId(channel_id)),
-        }
     }
 
     /// This method can be used to dequeue a received payload from the internal buffer of received bytes from the peer.

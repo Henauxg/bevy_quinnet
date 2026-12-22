@@ -4,7 +4,10 @@ use tokio::sync::mpsc::{self, error::TrySendError};
 
 use crate::{
     server::ServerSyncMessage,
-    shared::{channels::CHANNEL_ID_LEN, peer_connection::PeerConnection, InternalConnectionRef},
+    shared::{
+        peer_connection::{DatagramLimit, PeerConnection},
+        InternalConnectionRef,
+    },
 };
 
 /// A connection to a client from the server's perspective.
@@ -16,12 +19,6 @@ pub struct ServerConnection {
     to_connection_send: mpsc::Sender<ServerSyncMessage>,
 }
 impl ServerConnection {
-    pub(crate) fn max_datagram_size(&self) -> Option<usize> {
-        self.connection_handle
-            .max_datagram_size()
-            .map(|size| size.saturating_sub(CHANNEL_ID_LEN))
-    }
-
     pub(crate) fn new(
         connection_handle: InternalConnectionRef,
         to_connection_send: mpsc::Sender<ServerSyncMessage>,
@@ -33,14 +30,13 @@ impl ServerConnection {
     }
 }
 
-impl ServerSideConnection {
-    /// Largest payload that can be sent on an unreliable channel, in bytes.
-    ///
-    /// It may change during the connection. [`None`] if the client doesn't support datagrams.
-    pub fn max_datagram_size(&self) -> Option<usize> {
-        self.specific.max_datagram_size()
+impl DatagramLimit for ServerConnection {
+    fn quinn_max_datagram_size(&self) -> Option<usize> {
+        self.connection_handle.max_datagram_size()
     }
+}
 
+impl ServerSideConnection {
     /// Returns statistics about a client connection
     #[inline(always)]
     pub fn quinn_connection_stats(&self) -> quinn::ConnectionStats {

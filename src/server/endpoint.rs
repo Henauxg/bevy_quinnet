@@ -169,11 +169,7 @@ impl Endpoint {
 
         let mut errs = vec![];
         for (&client_id, connection) in self.clients.iter_mut() {
-            if let Err(e) = connection.internal_send_payload(
-                channel_id,
-                payload.clone(),
-                ServerConnection::max_datagram_size,
-            ) {
+            if let Err(e) = connection.internal_send_payload(channel_id, payload.clone()) {
                 errs.push((client_id, e.into()));
             }
         }
@@ -226,11 +222,7 @@ impl Endpoint {
         payload: T,
     ) -> Result<(), ServerSendError> {
         if let Some(client_connection) = self.clients.get_mut(&client_id) {
-            Ok(client_connection.internal_send_payload(
-                channel_id.into(),
-                payload.into(),
-                ServerConnection::max_datagram_size,
-            )?)
+            Ok(client_connection.internal_send_payload(channel_id.into(), payload.into())?)
         } else {
             Err(ServerSendError::UnknownClient(client_id))
         }
