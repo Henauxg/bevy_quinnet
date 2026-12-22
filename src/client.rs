@@ -429,7 +429,6 @@ pub fn handle_client_events(
                 },
             }
         }
-        connection.update_max_datagram_size();
     }
 }
 

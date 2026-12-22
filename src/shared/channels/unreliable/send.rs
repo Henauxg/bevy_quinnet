@@ -1,3 +1,5 @@
+use std::sync::atomic::Ordering;
+
 use bevy::log::{error, trace, warn};
 use bytes::{BufMut, Bytes, BytesMut};
 use quinn::SendDatagramError;
@@ -26,7 +28,8 @@ pub(crate) async fn unreliable_channel_task(mut task: SendChannelTaskData) {
                     match err {
                         SendDatagramError::UnsupportedByPeer => (),
                         SendDatagramError::Disabled => (),
-                        SendDatagramError::TooLarge => (),
+                        // The limit shrank. The next payload reads the new one
+                        SendDatagramError::TooLarge => task.known_datagram_limit.store(0, Ordering::Relaxed),
                         SendDatagramError::ConnectionLost(_) => {
                             // Fails if the connection was dropped meanwhile
                             let _ = task.from_channels_send.send(ChannelAsyncMessage::LostConnection).await;

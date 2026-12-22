@@ -54,7 +54,7 @@ pub enum ConnectionSendError {
     ChannelClosed,
     /// The payload is larger than what the channel can send. It was not sent
     ///
-    /// The limit is the channel's `max_frame_size` on reliable channels, and [`PeerConnection::max_datagram_size`](crate::shared::peer_connection::PeerConnection::max_datagram_size) on unreliable channels.
+    /// The limit is the channel's `max_frame_size` on reliable channels, and the connection's `max_datagram_size()` on unreliable channels.
     #[error("Payload of {len} bytes is over the channel's limit of {max} bytes")]
     PayloadTooLarge {
         /// Size of the payload, in bytes

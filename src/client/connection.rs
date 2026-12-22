@@ -28,7 +28,7 @@ use crate::shared::{
     channels::{
         tasks::{spawn_recv_channels_tasks, spawn_send_channels_tasks_spawner},
         ChannelAsyncMessage, ChannelConfig, ChannelId, ChannelSyncMessage, CloseReason, CloseRecv,
-        CloseSend, SendChannelsConfiguration,
+        CloseSend, SendChannelsConfiguration, CHANNEL_ID_LEN,
     },
     error::{AsyncChannelError, ChannelCloseError, ChannelCreationError},
     peer_connection::{
@@ -341,6 +341,17 @@ impl ClientConnection {
         }
     }
 }
+impl ClientConnection {
+    fn max_datagram_size(&self) -> Option<usize> {
+        match &self.state {
+            InternalConnectionState::Connected(connection, _) => connection
+                .max_datagram_size()
+                .map(|size| size.saturating_sub(CHANNEL_ID_LEN)),
+            _ => None,
+        }
+    }
+}
+
 impl ClientSideConnection {
     /// Sends the payload to the server on the specified channel
     ///
@@ -356,7 +367,11 @@ impl ClientSideConnection {
         let channel_id = channel_id.into();
         match &self.specific.state {
             InternalConnectionState::Disconnected => Err(ClientSendError::ConnectionClosed),
-            _ => Ok(self.internal_send_payload(channel_id, payload.into())?),
+            _ => Ok(self.internal_send_payload(
+                channel_id,
+                payload.into(),
+                ClientConnection::max_datagram_size,
+            )?),
         }
     }
 
@@ -566,15 +581,11 @@ impl ClientSideConnection {
         }
     }
 
-    pub(crate) fn update_max_datagram_size(&mut self) {
-        if self.state() == ConnectionState::Connected {
-            self.update_max_datagram_size_with(|client| match &client.state {
-                InternalConnectionState::Connected(connection, _) => connection.max_datagram_size(),
-                _ => None,
-            });
-        } else {
-            self.clear_max_datagram_size();
-        }
+    /// Largest payload that can be sent on an unreliable channel, in bytes.
+    ///
+    /// It may change during the connection. [`None`] if the connection is not established, or if the server doesn't support datagrams.
+    pub fn max_datagram_size(&self) -> Option<usize> {
+        self.specific.max_datagram_size()
     }
 
     /// Set the default channel
