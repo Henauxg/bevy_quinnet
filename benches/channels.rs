@@ -25,11 +25,13 @@ use bevy_quinnet::{
     },
     shared::{
         channels::{ChannelConfig, ChannelId, SendChannelsConfiguration},
-        ClientId,
+        AsyncRuntime, ClientId,
     },
 };
 use bytes::Bytes;
-use criterion::{criterion_group, measurement::WallTime, BenchmarkGroup, Criterion, Throughput};
+use criterion::{
+    criterion_group, criterion_main, measurement::WallTime, BenchmarkGroup, Criterion, Throughput,
+};
 
 const ORDERED: ChannelId = 0;
 const UNORDERED: ChannelId = 1;
@@ -40,6 +42,11 @@ const MIB: usize = 1024 * KIB;
 
 /// After this long without a new message, the missing unreliable messages are counted as lost.
 const UNRELIABLE_LOSS_DELAY: Duration = Duration::from_millis(100);
+
+/// With one worker thread per core, quinnet's default, times vary by tens of percent between runs.
+fn async_runtime() -> AsyncRuntime {
+    AsyncRuntime::with_worker_threads(2).unwrap()
+}
 
 /// Opens an ordered, an unordered and an unreliable channel, in that order.
 fn channels() -> SendChannelsConfiguration {
@@ -104,6 +111,7 @@ struct Network {
 impl Network {
     fn new(clients: usize) -> Self {
         let mut server = App::new();
+        server.insert_resource(async_runtime());
         server.add_plugins(QuinnetServerPlugin {
             disable_recv_channels: true,
             ..Default::default()
@@ -131,6 +139,7 @@ impl Network {
             .port();
 
         let mut client = App::new();
+        client.insert_resource(async_runtime());
         client.add_plugins(QuinnetClientPlugin {
             disable_recv_channels: true,
             ..Default::default()
@@ -453,9 +462,4 @@ criterion_group! {
     targets = game, channel_types, sizes
 }
 
-fn main() {
-    // With one async worker thread per core, quinnet's default, times vary by tens of percent between runs.
-    std::env::set_var("TOKIO_WORKER_THREADS", "2");
-    benches();
-    Criterion::default().configure_from_args().final_summary();
-}
+criterion_main!(benches);

@@ -353,6 +353,18 @@ just bench          # benchmarks, see benches/channels.rs
 
 See [Cargo.toml](Cargo.toml) for the full list.
 
+### Async runtime threads
+
+The client and server share a [tokio](https://tokio.rs/) runtime with one worker thread per core. To choose the number of threads, insert the runtime before adding the plugins:
+
+```rust
+App::new()
+    .insert_resource(AsyncRuntime::with_worker_threads(2).unwrap())
+    .add_plugins(QuinnetServerPlugin::default())
+```
+
+Fewer threads can be faster or slower depending on the traffic, so measure with your game.
+
 ### Logs
 
 For logs configuration, see the unoffical [bevy cheatbook](https://bevy-cheatbook.github.io/fundamentals/log.html).

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Added `AsyncRuntime::with_worker_threads`, to choose the number of threads of the async runtime. Insert the resource before adding the plugins
+
 ## Version 0.24.0 (2026-12-22)
 
 - Breaking: added `send_queue_max_bytes` to `ClientConnectionConfigurationDefaultables` and `ServerEndpointConfigurationDefaultables`. It sets the send queue limit of each channel, which was fixed to `DEFAULT_SEND_QUEUE_MAX_BYTES` (16 MiB)
