@@ -193,6 +193,12 @@ impl<S> PeerConnection<S> {
             read_quinn_limit(&self.specific).map(|size| size.saturating_sub(CHANNEL_ID_LEN));
     }
 
+    #[cfg(feature = "client")]
+    pub(crate) fn clear_max_datagram_size(&mut self) {
+        self.max_datagram_size = None;
+        self.max_datagram_size_updated_at = None;
+    }
+
     /// This method can be used to dequeue a received payload from the internal buffer of received bytes from the peer.
     /// Returns:
     /// - the [ChannelId] the payload was received on, and the payload itself, as [Ok] if any
@@ -324,8 +330,7 @@ impl<S> PeerConnection<S> {
         self.bytes_from_peer_recv = bytes_from_peer_recv;
         self.send_channels = Vec::with_capacity(send_channels_capacity);
         self.stats_mut().reset();
-        self.max_datagram_size = None;
-        self.max_datagram_size_updated_at = None;
+        self.clear_max_datagram_size();
 
         self.recv_channels_payloads.clear();
     }

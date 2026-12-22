@@ -572,6 +572,8 @@ impl ClientSideConnection {
                 InternalConnectionState::Connected(connection, _) => connection.max_datagram_size(),
                 _ => None,
             });
+        } else {
+            self.clear_max_datagram_size();
         }
     }
 
