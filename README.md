@@ -177,7 +177,9 @@ You can also use `endpoint.broadcast_message`, which will send a message to all 
 There are currently 3 types of channels available when you send a message:
 - `OrderedReliable`: ensure that messages sent are delivered, and are processed by the receiving end in the same order as they were sent (exemple usage: chat messages)
 - `UnorderedReliable`: ensure that messages sent are delivered, in any order (exemple usage: an animation trigger)
-- `Unreliable`: no guarantees on the delivery or the order of processing by the receiving end (exemple usage: an entity position sent every ticks)
+- `Unreliable`: no guarantees on the delivery or the order of processing by the receiving end (exemple usage: an entity position sent every ticks). Each message must fit in one packet, a little over a kilobyte (see `max_datagram_size()`). Split larger data into messages that are useful on their own, or send it on an `UnorderedReliable` channel
+
+Sending a message that is too large for its channel fails with `ConnectionSendError::PayloadTooLarge`.
 
 When you open a connection/endpoint, some channels are created directly according to the given `SendChannelsConfiguration`.
 

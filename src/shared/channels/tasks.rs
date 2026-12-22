@@ -1,3 +1,5 @@
+use std::sync::{atomic::AtomicUsize, Arc};
+
 use bevy::log::trace;
 use tokio::sync::mpsc;
 
@@ -40,6 +42,7 @@ pub(crate) struct SendChannelTaskData {
     pub(crate) close_recv: CloseRecv,
     pub(crate) channel_close_recv: mpsc::Receiver<()>,
     pub(crate) bytes_recv: SendQueueReceiver,
+    pub(crate) known_datagram_limit: Arc<AtomicUsize>,
 }
 
 pub(crate) async fn send_channels_tasks_spawner(
@@ -62,6 +65,7 @@ pub(crate) async fn send_channels_tasks_spawner(
                 config,
                 bytes_to_channel_recv: bytes_recv,
                 channel_close_recv,
+                known_datagram_limit,
             }) = to_channels_recv.recv().await {
 
                 let channel_task_data = SendChannelTaskData {
@@ -72,6 +76,7 @@ pub(crate) async fn send_channels_tasks_spawner(
                     close_recv: close_receiver_clone.resubscribe(),
                     channel_close_recv,
                     bytes_recv,
+                    known_datagram_limit,
                 };
 
                 match config {

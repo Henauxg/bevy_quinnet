@@ -11,7 +11,7 @@ pub enum ClientSendError {
     #[error("Connection is 'disconnected'")]
     ConnectionClosed,
     /// Error when sending data on the connection
-    #[error("Error when sending data on the connection")]
+    #[error("Error when sending data on the connection: {0}")]
     ConnectionSendError(#[from] ConnectionSendError),
 }
 
@@ -26,7 +26,7 @@ pub enum ClientPayloadSendError {
     // #[error("Error when sending data on the connection")]
     // ConnectionSendError(#[from] ConnectionSendError),
     /// Error when sending
-    #[error("Error when sending")]
+    #[error("Error when sending: {0}")]
     SendError(#[from] ClientSendError),
 }
 

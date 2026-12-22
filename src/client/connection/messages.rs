@@ -15,7 +15,7 @@ pub enum ClientMessageSendError {
     #[error("There is no default channel")]
     NoDefaultChannel,
     /// Error when sending data
-    #[error("Error when sending data")]
+    #[error("Error when sending data: {0}")]
     SendError(#[from] ClientSendError),
 }
 

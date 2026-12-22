@@ -11,7 +11,7 @@ use bevy_quinnet::{
         ServerGroupPayloadSendError,
     },
     shared::{
-        channels::{ChannelConfig, DEFAULT_MAX_RELIABLE_FRAME_LEN},
+        channels::{ChannelConfig, ChannelId, DEFAULT_MAX_RELIABLE_FRAME_LEN},
         error::{AsyncChannelError, ConnectionSendError},
         peer_connection::RecvChannelsConfiguration,
     },
@@ -260,6 +260,52 @@ fn max_size_payload() {
         .unwrap();
 
     let payload = wait_for_client_message(client_id, channel_id, &mut server_app);
+    assert_eq!(payload.len(), DEFAULT_MAX_RELIABLE_FRAME_LEN);
+}
+
+///////////////////////////////////////////////////////////
+///                                                     ///
+///                        Test                         ///
+///                                                     ///
+///////////////////////////////////////////////////////////
+
+#[test]
+fn too_large_payload() {
+    let (mut client_app, mut server_app, _) = start_test_pair();
+    let client_id = wait_for_client_connected(&mut client_app, &mut server_app);
+    let reliable = get_default_client_channel(&client_app);
+    let unreliable = client_app
+        .world_mut()
+        .resource_mut::<QuinnetClient>()
+        .connection_mut()
+        .open_channel(ChannelConfig::Unreliable)
+        .unwrap();
+
+    let assert_limit = |client_app: &mut App, channel: ChannelId, limit: usize| {
+        let mut client = client_app.world_mut().resource_mut::<QuinnetClient>();
+        let connection = client.connection_mut();
+        assert!(matches!(
+            connection.send_payload_on(channel, vec![0; limit + 1]),
+            Err(ClientSendError::ConnectionSendError(
+                ConnectionSendError::PayloadTooLarge { len, max }
+            )) if len == limit + 1 && max == limit
+        ));
+        connection.send_payload_on(channel, vec![0; limit]).unwrap();
+    };
+
+    let max_datagram_size = client_app
+        .world()
+        .resource::<QuinnetClient>()
+        .connection()
+        .max_datagram_size()
+        .unwrap();
+    assert_limit(&mut client_app, unreliable, max_datagram_size);
+    let payload = wait_for_client_message(client_id, unreliable, &mut server_app);
+    assert_eq!(payload.len(), max_datagram_size);
+
+    // The connection is still open after the refused payload
+    assert_limit(&mut client_app, reliable, DEFAULT_MAX_RELIABLE_FRAME_LEN);
+    let payload = wait_for_client_message(client_id, reliable, &mut server_app);
     assert_eq!(payload.len(), DEFAULT_MAX_RELIABLE_FRAME_LEN);
 }
 

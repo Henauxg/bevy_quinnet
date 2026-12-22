@@ -1,6 +1,12 @@
 use bytes::Bytes;
 use quinn::VarInt;
-use std::fmt::Debug;
+use std::{
+    fmt::Debug,
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc,
+    },
+};
 use tokio::sync::{broadcast, mpsc};
 
 mod reliable;
@@ -59,7 +65,9 @@ pub enum ChannelConfig {
     },
     /// Channel which transmits messages as unreliable and unordered datagrams (may be lost or delivered out of order).
     ///
-    /// The maximum allowed size of a datagram may change over the lifetime of a connection according to variation in the path MTU estimate. This is guaranteed to be a little over a kilobyte at minimum.
+    /// Each payload must fit in one packet. The limit, `max_datagram_size()` on the connection, is a little over a kilobyte and may change during the connection. Sending a larger payload fails with [`ConnectionSendError::PayloadTooLarge`](crate::shared::error::ConnectionSendError::PayloadTooLarge).
+    ///
+    /// Split larger data into payloads that are useful on their own, for example a few entities each. If it can't be split, send it on an [`UnorderedReliable`](ChannelConfig::UnorderedReliable) channel.
     Unreliable,
 }
 
@@ -101,31 +109,59 @@ pub(crate) enum ChannelSyncMessage {
         config: ChannelConfig,
         bytes_to_channel_recv: SendQueueReceiver,
         channel_close_recv: mpsc::Receiver<()>,
+        known_datagram_limit: Arc<AtomicUsize>,
     },
 }
 
 #[derive(Debug)]
 pub(crate) struct Channel {
     id: ChannelId,
+    config: ChannelConfig,
     sender: SendQueueSender,
     close_sender: mpsc::Sender<()>,
+    /// Last known size limit of an unreliable channel. The channel task sets it to 0 when a payload didn't fit.
+    known_datagram_limit: Arc<AtomicUsize>,
 }
 
 impl Channel {
     pub(crate) fn new(
         id: ChannelId,
+        config: ChannelConfig,
         sender: SendQueueSender,
         close_sender: mpsc::Sender<()>,
+        known_datagram_limit: Arc<AtomicUsize>,
     ) -> Self {
         Self {
             id,
+            config,
             sender,
             close_sender,
+            known_datagram_limit,
         }
     }
 
     pub fn id(&self) -> ChannelId {
         self.id
+    }
+
+    pub(crate) fn config(&self) -> &ChannelConfig {
+        &self.config
+    }
+
+    /// Returns the size limit of an unreliable channel, or [`None`] if the payload is known to fit or if there is no limit yet.
+    ///
+    /// `read_limit` locks the quinn connection, so it is only called above the last known limit.
+    pub(crate) fn datagram_limit_for(
+        &self,
+        payload_len: usize,
+        read_limit: impl FnOnce() -> Option<usize>,
+    ) -> Option<usize> {
+        if payload_len <= self.known_datagram_limit.load(Ordering::Relaxed) {
+            return None;
+        }
+        let limit = read_limit()?;
+        self.known_datagram_limit.store(limit, Ordering::Relaxed);
+        Some(limit)
     }
 
     pub(crate) fn send_payload(&self, payload: Bytes) -> Result<(), AsyncChannelError> {

@@ -43,7 +43,7 @@ pub enum ChannelConfigError {
     MaxChannelsCountReached,
 }
 
-/// Error when sending data from the server
+/// Error when sending data on a connection
 #[derive(thiserror::Error, Debug)]
 pub enum ConnectionSendError {
     /// A channel id is invalid
@@ -52,8 +52,18 @@ pub enum ConnectionSendError {
     /// A channel is closed
     #[error("Channel is closed")]
     ChannelClosed,
+    /// The payload is larger than what the channel can send. It was not sent
+    ///
+    /// The limit is the channel's `max_frame_size` on reliable channels, and the connection's `max_datagram_size()` on unreliable channels.
+    #[error("Payload of {len} bytes is over the channel's limit of {max} bytes")]
+    PayloadTooLarge {
+        /// Size of the payload, in bytes
+        len: usize,
+        /// Largest payload that the channel can send, in bytes
+        max: usize,
+    },
     /// Quinnet async channel error
-    #[error("Quinnet async channel error")]
+    #[error("Quinnet async channel error: {0}")]
     ChannelSendError(#[from] AsyncChannelError),
 }
 

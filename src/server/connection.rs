@@ -4,7 +4,10 @@ use tokio::sync::mpsc::{self, error::TrySendError};
 
 use crate::{
     server::ServerSyncMessage,
-    shared::{peer_connection::PeerConnection, InternalConnectionRef},
+    shared::{
+        peer_connection::{DatagramLimit, PeerConnection},
+        InternalConnectionRef,
+    },
 };
 
 /// A connection to a client from the server's perspective.
@@ -27,13 +30,13 @@ impl ServerConnection {
     }
 }
 
-impl ServerSideConnection {
-    /// See [quinn::Connection::max_datagram_size]
-    #[inline(always)]
-    pub fn max_datagram_size(&self) -> Option<usize> {
-        self.specific.connection_handle.max_datagram_size()
+impl DatagramLimit for ServerConnection {
+    fn quinn_max_datagram_size(&self) -> Option<usize> {
+        self.connection_handle.max_datagram_size()
     }
+}
 
+impl ServerSideConnection {
     /// Returns statistics about a client connection
     #[inline(always)]
     pub fn quinn_connection_stats(&self) -> quinn::ConnectionStats {

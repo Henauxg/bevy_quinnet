@@ -33,7 +33,7 @@ use crate::shared::{
     error::{AsyncChannelError, ChannelCloseError, ChannelCreationError},
     peer_connection::{
         ChannelAsyncMsgRecv, ChannelAsyncMsgSend, ChannelSyncMsgRecv, ChannelSyncMsgSend,
-        ChannelsIdsPool, PayloadRecv, PayloadSend, PeerConnection,
+        ChannelsIdsPool, DatagramLimit, PayloadRecv, PayloadSend, PeerConnection,
     },
     ClientId, InternalConnectionRef, DEFAULT_INTERNAL_MESSAGES_CHANNEL_SIZE,
     DEFAULT_KILL_MESSAGE_QUEUE_SIZE, DEFAULT_MESSAGE_QUEUE_SIZE,
@@ -341,6 +341,15 @@ impl ClientConnection {
         }
     }
 }
+impl DatagramLimit for ClientConnection {
+    fn quinn_max_datagram_size(&self) -> Option<usize> {
+        match &self.state {
+            InternalConnectionState::Connected(connection, _) => connection.max_datagram_size(),
+            _ => None,
+        }
+    }
+}
+
 impl ClientSideConnection {
     /// Sends the payload to the server on the specified channel
     ///
@@ -562,14 +571,6 @@ impl ClientSideConnection {
     pub fn quinn_connection_stats(&self) -> Option<ConnectionStats> {
         match &self.internal_state() {
             InternalConnectionState::Connected(connection, _) => Some(connection.stats()),
-            _ => None,
-        }
-    }
-
-    /// See [quinn::Connection::max_datagram_size]
-    pub fn max_datagram_size(&self) -> Option<usize> {
-        match &self.internal_state() {
-            InternalConnectionState::Connected(connection, _) => connection.max_datagram_size(),
             _ => None,
         }
     }

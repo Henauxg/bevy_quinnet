@@ -347,6 +347,17 @@ fn game(c: &mut Criterion) {
         network.send_to_clients(UNRELIABLE, &snapshot, 1)
     });
 
+    let snapshot = payload(1160);
+    let expected = Messages::unreliable(60 * 16);
+    bench(
+        &mut group,
+        "full_packet_snapshots",
+        16,
+        60,
+        expected,
+        |network| network.send_to_clients(UNRELIABLE, &snapshot, 1),
+    );
+
     let event = payload(128);
     let expected = Messages::reliable(60 * 16 * 20);
     bench(&mut group, "gameplay_events", 16, 60, expected, |network| {

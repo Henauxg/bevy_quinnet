@@ -16,7 +16,7 @@ pub enum ServerMessageSendError {
     #[error("There is no default channel")]
     NoDefaultChannel,
     /// Error when sending data
-    #[error("Error when sending data")]
+    #[error("Error when sending data: {0}")]
     SendError(#[from] ServerSendError),
 }
 
@@ -30,7 +30,7 @@ pub enum ServerGroupMessageSendError {
     #[error("There is no default channel")]
     NoDefaultChannel,
     /// Error while sending data to a group of clients
-    #[error("Error while sending data to a group of clients")]
+    #[error("Error while sending data to a group of clients: {0}")]
     GroupSendError(#[from] ServerGroupSendError),
 }
 
