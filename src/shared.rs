@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use bevy::{
     ecs::schedule::SystemSet,
@@ -45,6 +45,11 @@ pub(crate) const CLIENT_ID_LEN: usize = size_of::<ClientId>();
 #[derive(Resource, Deref, DerefMut)]
 pub struct AsyncRuntime(pub(crate) Runtime);
 pub(crate) type InternalConnectionRef = quinn::Connection;
+
+/// Crypto provider given to quinn and rustls by the client and the server.
+pub(crate) fn crypto_provider() -> Arc<rustls::crypto::CryptoProvider> {
+    Arc::new(rustls::crypto::aws_lc_rs::default_provider())
+}
 
 /// System set used to update the sync client & server from updates coming from the async quinnet back-end.
 ///

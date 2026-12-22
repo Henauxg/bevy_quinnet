@@ -30,6 +30,7 @@ use crate::shared::{
         ChannelAsyncMessage, ChannelConfig, ChannelId, ChannelSyncMessage, CloseReason, CloseRecv,
         CloseSend, SendChannelsConfiguration,
     },
+    crypto_provider,
     error::{AsyncChannelError, ChannelCloseError, ChannelCreationError},
     peer_connection::{
         ChannelAsyncMsgRecv, ChannelAsyncMsgSend, ChannelSyncMsgRecv, ChannelSyncMsgSend,
@@ -664,7 +665,7 @@ pub(crate) async fn async_connection_task(
     };
     client_cfg.transport_config(transport_cfg);
 
-    let mut endpoint = match Endpoint::client(endpoint_config.local_bind_addr) {
+    let endpoint = match Endpoint::client(endpoint_config.local_bind_addr) {
         Ok(endpoint) => endpoint,
         Err(err) => {
             let err = QuinnetConnectionError::EndpointCreation(Arc::new(err));
@@ -803,7 +804,7 @@ fn configure_client(
 ) -> Result<ClientConfig, Box<dyn Error>> {
     // Without an explicit provider, rustls panics if the app's dependencies enable several and none is installed as default.
     // Installing the default one is up to the app, not to a library.
-    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let provider = crypto_provider();
     let config_builder = rustls::ClientConfig::builder_with_provider(provider.clone())
         .with_protocol_versions(&[&rustls::version::TLS13])?;
 

@@ -73,10 +73,14 @@ fn client_leaves_right_after_connecting() {
 
     let mut roots = rustls::RootCertStore::empty();
     roots.add(certificate.cert_chain[0].clone()).unwrap();
-    let client_cfg = quinn::ClientConfig::with_root_certificates(Arc::new(roots)).unwrap();
+    let client_cfg = quinn::ClientConfig::with_root_certificates(
+        Arc::new(roots),
+        Arc::new(rustls::crypto::aws_lc_rs::default_provider()),
+    )
+    .unwrap();
     let runtime = tokio::runtime::Runtime::new().unwrap();
     runtime.block_on(async {
-        let mut endpoint = quinn::Endpoint::client((LOCAL_BIND_IP, 0).into()).unwrap();
+        let endpoint = quinn::Endpoint::client((LOCAL_BIND_IP, 0).into()).unwrap();
         endpoint.set_default_client_config(client_cfg);
         let connection = endpoint
             .connect((SERVER_IP, port).into(), &SERVER_IP.to_string())

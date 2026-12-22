@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Breaking: updated `quinn` to 0.12, whose types are part of this crate's API (`transport_cfg`, connection statistics and errors)
+
 ## Version 0.24.0 (2026-12-22)
 
 - Breaking: added `send_queue_max_bytes` to `ClientConnectionConfigurationDefaultables` and `ServerEndpointConfigurationDefaultables`. It sets the send queue limit of each channel, which was fixed to `DEFAULT_SEND_QUEUE_MAX_BYTES` (16 MiB)
